@@ -1,6 +1,7 @@
 import * as THREE from 'three';
 import RAPIER from '@dimforge/rapier3d-compat';
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
+import { type Lamp, Lamps, readLamps } from './lamps.ts';
 import { plainLook, type Look } from './material.ts';
 import type { Place } from './tour.ts';
 import { Grove, readTrees, type Tree } from './trees.ts';
@@ -34,9 +35,12 @@ type Street = [name: string, coordinates: number[]];
 interface Tile {
   mesh?: THREE.Mesh;
   collider?: RAPIER.Collider;
+  /** Of its trees and lamp posts. */
   trunks: RAPIER.Collider[];
   trees: Tree[];
   grove?: Grove;
+  lamps?: Lamps;
+  posts: Lamp[];
   streets: Street[];
   /** How many of the mesh's indices are solid. The rest is water. */
   solid: number;
@@ -44,6 +48,7 @@ interface Tile {
 
 const SOLID = 130; // metres: tiles closer than this can be touched
 const DETAIL = 90; // metres: tiles closer than this have detailed trees
+const POSTS = 350; // metres: further away only the glow of street lamps shows
 const KEEP = 200; // extra metres before unloading, so tiles at the limit do not flicker
 const PARALLEL_LOADS = 4;
 
@@ -52,6 +57,9 @@ export class City {
   readonly index: CityIndex;
   /** Metres: tiles closer than this are shown. */
   view = 1000;
+  /** The light of all street lamps, to be drawn from above. `lampChanges` counts the times it changed. */
+  readonly pools = new THREE.Scene();
+  lampChanges = 0;
   private readonly world: RAPIER.World;
   private readonly scene: THREE.Scene;
   private readonly read: ReadFile;
@@ -86,6 +94,7 @@ export class City {
     for (const [key, tile] of this.tiles) {
       const distance = this.distance(key, focus);
       tile.grove?.detail(distance < DETAIL);
+      tile.lamps?.detail(distance < POSTS);
       if (tile.collider && distance > SOLID + KEEP) {
         for (const collider of [tile.collider, ...tile.trunks]) this.world.removeCollider(collider, false);
         tile.collider = undefined;
@@ -95,6 +104,12 @@ export class City {
         this.scene.remove(tile.mesh);
         if (tile.grove) this.scene.remove(tile.grove.group);
         tile.grove?.dispose();
+        if (tile.lamps) {
+          tile.lamps.group.removeFromParent();
+          tile.lamps.pools.removeFromParent();
+          tile.lamps.dispose();
+          this.lampChanges++;
+        }
         tile.mesh.geometry.dispose();
         this.tiles.delete(key);
       }
@@ -139,7 +154,7 @@ export class City {
   }
 
   private async load(key: string) {
-    const tile: Tile = { streets: [], trees: [], trunks: [], solid: 0 };
+    const tile: Tile = { streets: [], trees: [], trunks: [], posts: [], solid: 0 };
     this.tiles.set(key, tile);
     this.loading++;
     try {
@@ -162,6 +177,16 @@ export class City {
         tile.grove.group.position.copy(mesh.position);
         this.scene.add(tile.grove.group);
       }
+      const lamps = readLamps(scene.userData.lamps);
+      tile.posts = lamps.filter(({ post }) => post);
+      if (lamps.length) {
+        tile.lamps = new Lamps(lamps);
+        tile.lamps.group.position.copy(mesh.position);
+        tile.lamps.pools.position.copy(mesh.position);
+        this.scene.add(tile.lamps.group);
+        this.pools.add(tile.lamps.pools);
+        this.lampChanges++;
+      }
       tile.mesh = mesh;
       this.scene.add(mesh);
     } catch (error) {
@@ -178,10 +203,12 @@ export class City {
     for (let i = 0; i < source.count; i++) points.set([source.getX(i) * scale.x, source.getY(i) * scale.x, source.getZ(i) * scale.x], i * 3);
     const shape = RAPIER.ColliderDesc.trimesh(points, new Uint32Array(geometry.index!.array.slice(0, tile.solid)));
     tile.collider = this.world.createCollider(shape.setTranslation(position.x, position.y, position.z));
-    tile.trunks = tile.trees.map(({ x, y, z, height }) => {
-      const trunk = RAPIER.ColliderDesc.cylinder(1.5, Math.max(0.12, height * 0.022));
-      return this.world.createCollider(trunk.setTranslation(position.x + x, y + 1.4, position.z + z));
-    });
+    const trunk = (x: number, y: number, z: number, radius: number) =>
+      this.world.createCollider(RAPIER.ColliderDesc.cylinder(1.5, radius).setTranslation(position.x + x, y + 1.4, position.z + z));
+    tile.trunks = [
+      ...tile.trees.map(({ x, y, z, height }) => trunk(x, y, z, Math.max(0.12, height * 0.022))),
+      ...tile.posts.map(({ x, y, z }) => trunk(x, y, z, 0.1)),
+    ];
   }
 
   private keyAt(x: number, z: number) {

@@ -1,6 +1,6 @@
 import * as THREE from 'three';
 import RAPIER from '@dimforge/rapier3d-compat';
-import { buildBodywork, buildWheel } from './bodywork.ts';
+import { buildBodywork, buildWheel, headlamp, tailLamp } from './bodywork.ts';
 import { Pose } from './pose.ts';
 
 export interface CarControls {
@@ -30,6 +30,7 @@ export class Car {
   readonly pose: Pose;
   private readonly vehicle: RAPIER.DynamicRayCastVehicleController;
   private readonly wheels: THREE.Object3D[] = [];
+  private readonly beam = new THREE.SpotLight(0xfff0d2, 0, 80, 0.62, 0.8, 1.5);
   private steering = 0;
   /** Pedal position of the last step. */
   throttle = 0;
@@ -65,7 +66,9 @@ export class Car {
       this.wheels.push(buildWheel(WHEEL_RADIUS, mount.x, mount.z));
     }
 
-    this.mesh.add(...buildBodywork(WHEELBASE), ...this.wheels);
+    this.beam.position.set(0, 0.35, -1.7);
+    this.beam.target.position.set(0, -1.1, -16);
+    this.mesh.add(...buildBodywork(WHEELBASE), ...this.wheels, this.beam, this.beam.target);
     scene.add(this.mesh);
     this.pose = new Pose(this.body);
   }
@@ -74,6 +77,13 @@ export class Car {
   get speed() {
     const forward = new THREE.Vector3(0, 0, -1).applyQuaternion(this.body.rotation() as THREE.Quaternion);
     return forward.dot(this.body.linvel() as THREE.Vector3);
+  }
+
+  /** 0 to 1. */
+  set headlights(level: number) {
+    this.beam.intensity = 45 * level;
+    headlamp.emissiveIntensity = 4 * level;
+    tailLamp.emissiveIntensity = level * (this.throttle < 0 && this.speed > 0.5 ? 4 : 1); // brakes
   }
 
   /** Sideways speed of the tyres on the ground, in m/s. */

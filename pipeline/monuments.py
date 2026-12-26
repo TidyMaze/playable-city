@@ -8,13 +8,13 @@ import shapely
 import passage
 from buildings import OFFICE, TUFFEAU, Block
 from ground import CURB, Terrain
-from mesh import ASPHALT, CONCRETE, PLASTER, Mesh, surface
-from shapes import Frame, beam, block, lathe, lattice, pitched, statue, tube
+from mesh import ASHLAR, ASPHALT, CONCRETE, PLASTER, Mesh, glowing, surface
+from shapes import Frame, beam, block, lathe, lattice, pitched, reclining, statue, tube
 
 paint = lambda colour: surface(PLASTER, colour)
 STONE, GRANITE, WATER = TUFFEAU[2], surface(CONCRETE, 0x8F8A84), surface(ASPHALT, 0x3E5250)
 BRONZE, MARBLE, WHITE, STEEL = paint(0x3F5148), paint(0xC9C5BB), paint(0xDEDEDA), paint(0x54585C)
-WOOD, LEATHER, DARK, GOLD = paint(0x9C6E42), paint(0x6E4C34), paint(0x33291F), paint(0xB98F3C)
+WOOD, LEATHER, DARK, GOLD = paint(0xA98A68), paint(0x57443A), paint(0x33291F), paint(0xB98F3C)
 RED, BLUE, GLASS = paint(0xB4402E), paint(0x2F5E8C), paint(0x8FB6BE)
 
 
@@ -23,21 +23,43 @@ def facing(place: np.ndarray) -> Frame:
 
 
 def fountain(mesh: Mesh, terrain: Terrain, place: np.ndarray, near: Block):
-    """Place Royale: a wide granite basin, a tiered rock with bronze river figures, and the white city standing on top."""
-    ground = float(terrain.height(place[None])[0]) + 0.1
+    """Place Royale: in a wide granite basin, the Loire on her throne and four rivers lying around her, under a bowl and the white city of Nantes."""
+    ground = float(terrain.height(place[None, :2])[0]) + 0.1
+    frame, centre = Frame(place[:2], (0.72, 0.69)), place[:2]
     at = lambda profile: [(r, ground + h) for r, h in profile]
-    lathe(mesh, place, at([(9.2, -0.3), (9.2, 0.25), (8.4, 0.25), (8.4, 0.5), (7.7, 0.5), (7.6, 1.15), (7.7, 1.25), (7.2, 1.25), (7.15, 0.8)]), GRANITE, 32)
-    lathe(mesh, place, at([(7.15, 0.8), (0, 0.8)]), WATER, 32)
-    lathe(mesh, place, at([(3.6, 0.5), (3.4, 1.9), (2.6, 2.2), (2.5, 3.0), (3.1, 3.3), (3.15, 3.5), (1.5, 3.55), (1.3, 5.0), (1.6, 5.2), (1.6, 5.4), (0, 5.4)]), GRANITE, 20)
-    statue(mesh, place, ground + 5.4, 1.45, MARBLE, 12)
-    mesh.box(place + np.array([0.55, 0.2]), np.array([1.0, 0]), 0.1, 0.1, ground + 5.4, ground + 9.0, MARBLE)
-    around = lambda radius, turn: place + radius * np.array([np.cos(turn), np.sin(turn)])
-    for i in range(8):
-        statue(mesh, around(2.95, i * np.pi / 4), ground + (1.7 if i % 2 else 1.9), 0.85, BRONZE)
-    for i in range(4):
-        spot = around(5.2, i * np.pi / 2 + 0.4)
-        lathe(mesh, spot, at([(1.0, 0.5), (0.8, 1.1), (0, 1.2)]), GRANITE, 10)
-        statue(mesh, spot, ground + 1.15, 1.0, BRONZE)
+    lathe(mesh, centre, at([(9.6, -0.3), (9.6, 0.2), (8.9, 0.2), (8.9, 0.4), (8.2, 0.4), (8.1, 1.3), (8.3, 1.4), (8.3, 1.55), (7.7, 1.55), (7.6, 1.1)]), GRANITE, 40)
+    lathe(mesh, centre, at([(7.6, 1.15), (0, 1.15)]), WATER, 40)
+    lathe(mesh, centre, at([(2.7, 0.5), (2.7, 2.2), (2.5, 2.35), (1.9, 2.5), (1.8, 3.9), (2.1, 4.1), (2.1, 4.3), (0.9, 4.4), (0.8, 4.9)]), GRANITE, 24)
+    lathe(mesh, centre, at([(0.8, 4.9), (1.6, 5.15), (2.7, 5.5), (2.95, 5.75), (2.95, 5.9), (2.7, 5.85), (0.7, 5.7)]), BRONZE, 32)
+    lathe(mesh, centre, at([(2.6, 5.84), (0.6, 5.84)]), WATER, 24)
+    lathe(mesh, centre, at([(0.7, 5.7), (0.6, 6.6), (0.85, 6.8), (0.85, 7.0), (0, 7.0)]), GRANITE, 16)
+    statue(mesh, centre, ground + 7.0, 1.55, MARBLE, 14, frame.u, raised=True)
+    hand = frame([(0.25, -0.68)])[0]
+    beam(mesh, [*hand, ground + 8.6], [*hand, ground + 11.0], 0.07, GOLD)
+    beam(mesh, [*(hand - frame.v * 0.25), ground + 10.7], [*(hand + frame.v * 0.25), ground + 10.7], 0.06, GOLD)
+    for i in range(4):  # the Erdre, the Sevre, the Cher and the Loiret
+        turn = np.pi / 4 + i * np.pi / 2
+        out = np.cos(turn) * frame.u + np.sin(turn) * frame.v
+        mesh.box(centre + out * 4.1, out, 3.7, 1.7, ground + 0.5, ground + 2.0, GRANITE)
+        mesh.box(centre + out * 4.1, out, 3.9, 1.9, ground + 2.0, ground + 2.15, GRANITE)
+        reclining(mesh, centre + out * 4.1, out, ground + 2.15, 1.2, BRONZE)
+    for side in (-1, 1):  # the Loire, and a figure behind her
+        out = frame.u * side
+        mesh.box(centre + out * 3.0, out, 1.6, 1.8, ground + 0.5, ground + 2.4, GRANITE)
+        seat = Frame(centre + out * 3.0, out)
+        limb = lambda points, radii: tube(mesh, seat.space([(u, v, ground + h) for u, v, h in points]), radii, BRONZE, 12)
+        limb([(1.0, 0, 1.3), (0.85, 0, 2.3), (0.6, 0, 2.95), (0, 0, 3.05)], [0.7, 0.62, 0.5, 0.5])
+        limb([(-0.05, 0, 2.7), (-0.05, 0, 3.6), (-0.05, 0, 4.15), (-0.05, 0, 4.3)], [0.42, 0.36, 0.33, 0.1])
+        limb([(-0.05, 0, 4.25), (-0.05, 0, 4.45), (-0.05, 0, 4.75), (-0.05, 0, 4.9)], [0.12, 0.2, 0.2, 0.07])
+        for arm in (-1, 1):
+            limb([(-0.05, arm * 0.35, 4.0), (0.25, arm * 0.8, 3.5), (0.7, arm * 1.0, 3.1)], [0.14, 0.11, 0.08])
+            lathe(mesh, seat([(0.75, arm * 1.05)])[0], at([(0.1, 2.75), (0.24, 2.9), (0.2, 3.15), (0.08, 3.2)]), BRONZE, 10)
+    for i in range(8):  # children riding dolphins
+        turn = np.pi / 8 + i * np.pi / 4
+        out = np.array([np.cos(turn), np.sin(turn)])
+        spot = Frame(centre + out * 2.35, out)
+        tube(mesh, spot.space([(0.35, 0, ground + 2.9), (0.1, 0, ground + 2.65), (-0.25, 0, ground + 2.9), (-0.3, 0, ground + 3.4)]), [0.2, 0.24, 0.16, 0.05], BRONZE, 10)
+        statue(mesh, spot.origin, ground + 2.75, 0.62, BRONZE, 10, out)
 
 
 def elephant(mesh: Mesh, terrain: Terrain, place: np.ndarray, near: Block):
@@ -47,16 +69,16 @@ def elephant(mesh: Mesh, terrain: Terrain, place: np.ndarray, near: Block):
     at = lambda points: frame.space([(u, v, ground + z) for u, v, z in points])
     part = lambda points, radii, cover, sides=12, flat=1.0: tube(mesh, at(points), radii, cover, sides, flat)
 
-    part([(-7.4, 0, 6.2), (-6.6, 0, 6.2), (-4.5, 0, 6.1), (-1, 0, 6.0), (2.5, 0, 6.3), (4.6, 0, 6.8), (5.6, 0, 7.1)], [0.5, 1.9, 2.8, 3.1, 2.9, 2.3, 1.7], WOOD, 16)
+    part([(-7.4, 0, 6.2), (-6.6, 0, 6.2), (-4.5, 0, 6.1), (-1, 0, 6.0), (2.5, 0, 6.3), (4.6, 0, 6.8), (5.6, 0, 7.1)], [0.5, 1.9, 2.8, 3.1, 2.9, 2.3, 1.7], WOOD, 28)
     for u in (-5.4, -3.2, -1, 1.2, 3.4):  # steel hoops
         size = np.interp(u, [-6.6, -4.5, -1, 2.5, 4.6], [1.9, 2.8, 3.1, 2.9, 2.3]) + 0.06
-        part([(u - 0.12, 0, 6.05 + max(u, 0) * 0.1), (u + 0.12, 0, 6.05 + max(u, 0) * 0.1)], size, STEEL, 16)
-    part([(4.8, 0, 7.3), (5.8, 0, 7.8), (7.2, 0, 7.9), (8.6, 0, 7.2), (9.3, 0, 6.4)], [1.3, 2.0, 2.1, 1.6, 1.0], WOOD, 14)
+        part([(u - 0.12, 0, 6.05 + max(u, 0) * 0.1), (u + 0.12, 0, 6.05 + max(u, 0) * 0.1)], size, STEEL, 28)
+    part([(4.8, 0, 7.3), (5.8, 0, 7.8), (7.2, 0, 7.9), (8.6, 0, 7.2), (9.3, 0, 6.4)], [1.3, 2.0, 2.1, 1.6, 1.0], WOOD, 24)
     trunk = [(8.7, 0, 6.7), (10.0, 0, 6.1), (10.9, 0, 4.9), (11.3, 0, 3.6), (11.7, 0, 2.5), (12.5, 0, 1.9), (13.4, 0, 2.2)]
-    part(trunk, [1.0, 0.85, 0.72, 0.6, 0.5, 0.42, 0.34], LEATHER, 10)
+    part(trunk, [1.0, 0.85, 0.72, 0.6, 0.5, 0.42, 0.34], LEATHER, 16)
     for now, then in zip(trunk, trunk[1:]):
         middle, along = (np.add(now, then) / 2, np.subtract(then, now) * 0.06)
-        part([middle - along, middle + along], np.interp(middle[0], [8.7, 13.4], [1.0, 0.42]), STEEL, 10)
+        part([middle - along, middle + along], np.interp(middle[0], [8.7, 13.4], [1.0, 0.42]), STEEL, 16)
     for side in (-1, 1):
         bend = np.linspace(0, 1, 9)
         tusk = np.column_stack([8.4 + 4.1 * bend, side * (0.95 + 1.9 * bend * (1.15 - bend)), 6.3 - 4.6 * bend * (1 - bend) - 0.1 * bend])
@@ -67,8 +89,8 @@ def elephant(mesh: Mesh, terrain: Terrain, place: np.ndarray, near: Block):
         lathe(mesh, frame([(8.05, side * 1.62)])[0], [(0, ground + 7.75), (0.22, ground + 7.9), (0.22, ground + 8.1), (0, ground + 8.25)], DARK, 8)
         for u, lean in ((-5.0, -0.5), (3.2, 0.6)):
             part([(u, side * 1.75, 6.0), (u + lean, side * 1.95, 3.4), (u + lean * 0.4, side * 1.95, 1.3), (u + lean * 0.4, side * 1.95, 0.35), (u + lean * 0.4, side * 1.95, 0)],
-                 [1.35, 1.0, 0.72, 0.95, 1.0], WOOD, 10)
-            part([(u + lean - 0.05, side * 1.95, 3.6), (u + lean, side * 1.95, 3.2)], 1.08, STEEL, 10)
+                 [1.35, 1.0, 0.72, 0.95, 1.0], WOOD, 18)
+            part([(u + lean - 0.05, side * 1.95, 3.6), (u + lean, side * 1.95, 3.2)], 1.08, STEEL, 16)
         # Terraces hanging on the flanks.
         block(mesh, frame.rectangle(-4.2, 2.6, *sorted((side * 2.7, side * 4.0))), ground + 6.5, ground + 6.75, WOOD, under=True)
         for z in (7.2, 7.7):
@@ -156,7 +178,7 @@ def ring(mesh: Mesh, terrain: Terrain, place: np.ndarray, near: Block):
     inland = place[:2] + np.array([[0, 0], *(3 * np.array([[1, 0], [-1, 0], [0, 1], [0, -1]]))])
     middle = float(terrain.height(inland).max()) + 2.0
     turn = np.linspace(0, 2 * np.pi, 29)
-    for u, radius, thick, cover in ((0, 2.0, 0.16, WHITE), (0.13, 2.0, 0.07, RED), (-0.13, 2.0, 0.07, BLUE)):
+    for u, radius, thick, cover in ((0, 2.0, 0.16, glowing(0xF2F2EE)), (0.13, 2.0, 0.07, RED), (-0.13, 2.0, 0.07, BLUE)):
         tube(mesh, frame.space(np.column_stack([np.full(29, u), radius * np.cos(turn), middle + radius * np.sin(turn)])), thick, cover, 8)
 
 
@@ -247,29 +269,49 @@ def memorial(mesh: Mesh, terrain: Terrain, place: np.ndarray, near: Block):
 
 
 def biscuit_tower(mesh: Mesh, terrain: Terrain, place: np.ndarray, near: Block):
-    """The tower of the LU factory: white stone, a balcony, a blue and gold dome and a lantern."""
+    """The tower of the LU factory: a cream drum with pink panels, eight great arched windows under a ribbed bell, a lantern and a small blue dome."""
     centre = place[:2]
     ground = float(terrain.height(centre[None])[0])
     at = lambda profile: [(r, ground + h) for r, h in profile]
     around = lambda radius, turn: centre + radius * np.array([np.cos(turn), np.sin(turn)])
-    lathe(mesh, centre, at([(5.4, -1), (5.4, 1.2), (5.0, 1.4), (5.0, 9.4), (5.5, 9.8), (5.5, 10.4), (4.7, 10.7), (4.7, 21.5), (5.3, 22.4), (6.0, 23.2), (6.0, 23.6), (4.2, 23.6)]), STONE, 24)
-    lathe(mesh, centre, at([(4.2, 23.6), (4.2, 28.4), (5.0, 29.0), (5.0, 29.5), (4.4, 29.6)]), WHITE, 24)
-    lathe(mesh, centre, at([(4.4, 29.6), (4.35, 31), (3.8, 32.6), (2.7, 34), (1.5, 34.8)]), BLUE, 24)
-    lathe(mesh, centre, at([(1.5, 34.7), (1.7, 35), (1.7, 35.3), (0, 35.3)]), GOLD, 16)
-    lathe(mesh, centre, at([(1.6, 37.7), (1.6, 38), (0.9, 38.8), (0.15, 39.4), (0.1, 41), (0, 41)]), GOLD, 16)
+    cream, pink, panes = surface(ASHLAR, 0xDCCFB2), paint(0xC99A92), glowing(0x4C4A3E)
+    sky, wine = paint(0x4F8FA6), paint(0x6E2A2A)
+    bell = [(5.05, 13.2), (5.0, 16), (4.75, 18.6), (4.2, 21), (3.4, 23.2), (2.6, 24.8), (2.2, 25.6)]
+    size = lambda height: float(np.interp(height, [h for _, h in bell], [r for r, _ in bell]))
+    lathe(mesh, centre, at([(5.7, -1), (5.7, 1.2), (5.3, 1.5), (5.15, 11.2), (5.7, 11.8), (5.7, 12.5), (5.3, 12.7), (5.3, 13.2), (5.05, 13.2)]), cream, 40)
+    lathe(mesh, centre, at(bell), cream, 40)
+    lathe(mesh, centre, at([(2.2, 25.6), (2.9, 26.1), (2.9, 26.5), (1.9, 26.6), (1.8, 27.2), (0.9, 27.3), (0.9, 30.6)]), cream, 24)
+    lathe(mesh, centre, at([(0.9, 30.6), (2.2, 30.9), (2.2, 31.3), (1.8, 31.4)]), cream, 24)
+    lathe(mesh, centre, at([(1.8, 31.4), (1.85, 32.2), (1.6, 33.2), (1.0, 34.1), (0.45, 34.6), (0.4, 35)]), sky, 24)
+    lathe(mesh, centre, at([(0.4, 35), (0.95, 35.4), (1.1, 36.1), (0.9, 36.9), (0.3, 37.3), (0.12, 37.6), (0.06, 42), (0, 42)]), wine, 14)
+    for turn in np.arange(4) * np.pi / 2:
+        lathe(mesh, around(1.0, turn), at([(0, 35.8), (0.2, 36.05), (0, 36.3)]), GOLD, 6)
+    heights = np.array([14.0, 15.5, 17, 18.2, 19.2, 20, 20.6, 21.0])
+    halves = np.array([0.28, 0.28, 0.28, 0.275, 0.25, 0.2, 0.13, 0.02])  # of an arched window, in radians
     for i in range(8):
         turn = i * np.pi / 4 + 0.2
+        edge = lambda side, out, scale=1.0: np.array([[*around(size(h) + out, turn + side * half * scale), ground + h] for h, half in zip(heights, halves)])
+        left, middle, right = edge(1, 0.1), edge(0, 0.22), edge(-1, 0.1)
+        for a, b in ((right, middle), (middle, left)):
+            mesh.quads(a[:-1], b[:-1], b[1:], a[1:], panes)
+        tube(mesh, np.concatenate([right, left[::-1]]), 0.17, WHITE, 6)
+        for side in (-0.35, 0.35):
+            tube(mesh, edge(side, 0.24)[:-1], 0.05, WHITE, 4)
+        for h in (15.6, 17.4, 19):
+            wide = float(np.interp(h, heights, halves))
+            tube(mesh, [[*around(size(h) + (0.12 if s else 0.24), turn + s * wide), ground + h] for s in (-1, 0, 1)], 0.05, WHITE, 4)
+        between = turn + np.pi / 8
+        tube(mesh, [[*around(r + 0.12, between), ground + h] for r, h in bell], [0.42, 0.42, 0.4, 0.34, 0.28, 0.22, 0.2], WHITE, 10)
+        lathe(mesh, around(5.45, between), at([(0.45, 12.6), (0.5, 13.4), (0.25, 13.9), (0.35, 14.5), (0.1, 15.3)]), GOLD, 10)
+        lathe(mesh, around(1.6, turn), at([(0.2, 27.2), (0.15, 27.5), (0.14, 30.4), (0.24, 30.9)]), WHITE, 10)
         out = np.array([-np.sin(turn), np.cos(turn)])
-        lathe(mesh, around(1.25, turn), at([(0.14, 35.3), (0.14, 37.7)]), WHITE, 6)
-        tube(mesh, [[*around(r + 0.05, turn), ground + z] for r, z in ((4.4, 29.6), (4.35, 31), (3.8, 32.6), (2.7, 34), (1.5, 34.8))], 0.14, GOLD, 6)
-        for radius, low, high, wide in ((4.72, 12, 14.6, 1.1), (4.72, 16.2, 19.4, 1.1), (4.22, 24.4, 27.4, 1.2), (5.0, 3, 7.4, 1.5)):
-            mesh.box(around(radius, turn), out, wide + 0.4, 0.3, ground + low - 0.25, ground + high + 0.3, WHITE)
-            mesh.box(around(radius + 0.06, turn), out, wide, 0.32, ground + low, ground + high, paint(0x2B343C))
-        statue(mesh, around(5.1, turn + np.pi / 8), ground + 10.4, 1.0, WHITE)
-        mesh.box(around(4.85, turn + np.pi / 8), out, 1.1, 0.3, ground + 20, ground + 21.4, RED if i % 2 else BLUE)
+        mesh.box(around(5.18, turn), out, 2.5, 0.3, ground + 2.2, ground + 10.4, pink)
+        for low, high in ((2.8, 6.0), (7.0, 9.8)):
+            mesh.box(around(5.24, turn), out, 1.5, 0.32, ground + low - 0.15, ground + high + 0.15, WHITE)
+            mesh.box(around(5.28, turn), out, 1.2, 0.34, ground + low, ground + high, panes)
     for i in range(24):
-        beam(mesh, [*around(5.8, i * np.pi / 12), ground + 23.6], [*around(5.8, i * np.pi / 12), ground + 24.6], 0.12, STONE)
-    tube(mesh, [[*around(5.8, t), ground + 24.65] for t in np.linspace(0, 2 * np.pi, 25)], 0.12, STONE, 4)
+        beam(mesh, [*around(2.75, i * np.pi / 12), ground + 26.5], [*around(2.75, i * np.pi / 12), ground + 27.3], 0.1, WHITE)
+    tube(mesh, [[*around(2.75, t), ground + 27.35] for t in np.linspace(0, 2 * np.pi, 25)], 0.1, WHITE, 4)
 
 
 MONUMENTS: dict[str, Callable] = {

@@ -1,6 +1,6 @@
 # Playable City: Nantes first
 
-Project plan, 26 December 2026. Approved. Current phase: 3.
+Project plan, 26 December 2026. Approved. Phases 0 to 3 are done.
 
 ## 1. Scope
 
@@ -16,7 +16,7 @@ Project plan, 26 December 2026. Approved. Current phase: 3.
 | Language | Repository and in-game text in English |
 | Principle | KISS: the simplest thing that plays |
 
-**Out of scope for the first version**: traffic, pedestrians, police, combat, money, interiors, multiplayer, mobile, day/night cycle, online saves.
+**Out of scope for the first version**: traffic, pedestrians, police, combat, money, interiors, multiplayer, mobile, online saves. The day/night cycle was added on the owner's request after phase 3.
 
 The streets will therefore be empty. This is the most visible trade-off; traffic is the first candidate for later.
 
@@ -197,6 +197,23 @@ The twenty landmarks, in `pipeline/landmarks.py` (surveyed buildings given a bet
 | Stade de la Beaujoire | Roof heights from the air every 30 degrees |
 
 Not modelled: the underground part of the memorial, the inside of the Lieu Unique and of the Nefs.
+
+**Phase 3** (26 December 2026). A tour of fifteen places: a golden beacon, a card on arrival with the time and the best time, sounds, a start screen, progress kept in the browser. The Passage Pommeraye is reached on foot only, which a test walks from both streets.
+
+**Day, night and better landmarks** (26 December 2026), on the owner's request.
+
+| Measure (1080p, RX 9060 XT, at the display's 144 Hz) | Result |
+|---|---|
+| City | 1,188 tiles, 228 MB with gzip, 44,932 lamp posts |
+| Crossing the centre and the Loire at 144 km/h, by day | median frame 6.5 ms, 99% under 7.5 ms, worst 25.9 ms, none above 50 ms |
+| The same at 22:00 | median frame 6.5 ms, 99% under 7.5 ms, worst 26.6 ms, none above 50 ms |
+
+- One hour lasts one minute of play; T skips an hour. The sun follows its course at the equinox, and a full moon takes over at night.
+- Every lamp within a kilometre is drawn into one map seen from above, which the shaders read once. The number of lamps therefore costs next to nothing.
+- Lamps are placed by rule (road width, footpaths near buildings, paved squares), not surveyed. Windows light up room by room, by the hour.
+- Compared with photos and redone: château, cathedral, Place Royale fountain, LU tower, roof and sign of the Passage Pommeraye, elephant.
+
+Known gaps: some squares have patches of bare concrete (Place du Bouffay); large esplanades stay dark at night; the works are evocations, not copies.
 
 ## Sources
 

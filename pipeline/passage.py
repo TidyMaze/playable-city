@@ -8,8 +8,8 @@ import shapely
 
 from buildings import NOBLE, TUFFEAU, Block
 from ground import CURB, Terrain
-from mesh import PLASTER, SLABS, Facade, Mesh, polygons, surface, triangulate
-from shapes import Frame, beam, block, lathe, statue, steps
+from mesh import PLASTER, SLABS, Facade, Mesh, glowing, polygons, surface, triangulate
+from shapes import Frame, beam, block, lathe, lettering, statue, steps, tube
 
 NARROW, WIDE = 2.1, 4.7  # half widths of the galleries and of the hall
 HALL = (40.0, 63.0)
@@ -20,7 +20,7 @@ TALL = 8.4  # walls above the upper floor
 
 STONE = TUFFEAU[2]
 FLOOR, IRON = surface(SLABS, 0xB3A78F), surface(PLASTER, 0x35443F)
-MARBLE, LAMP, WOOD = surface(PLASTER, 0xD2CDC0), surface(PLASTER, 0xFFF0C4), surface(PLASTER, 0x5A3D28)
+MARBLE, LAMP, WOOD = surface(PLASTER, 0xD2CDC0), glowing(0xFFF0C4), surface(PLASTER, 0x5A3D28)
 
 
 def _frame(place: np.ndarray) -> tuple[Frame, float]:
@@ -115,7 +115,7 @@ def add_passage(mesh: Mesh, terrain: Terrain, place: np.ndarray, near: Block):
         spot = frame([(u, v)])[0]
         mesh.box(spot, frame.u, 0.5, 0.5, height, height + 1.15, STONE)
         statue(mesh, spot, height + 1.15, 0.72, MARBLE)
-        lathe(mesh, spot, [(0.03, height + 2.5), (0.03, height + 2.85), (0.17, height + 2.95), (0.2, height + 3.12), (0.12, height + 3.28), (0, height + 3.32)], LAMP, 8)
+        lathe(mesh, spot, [(0.03, height + 2.5), (0.03, height + 2.85), (0.17, height + 2.95), (0.2, height + 3.12), (0.12, height + 3.28), (0, height + 3.32)], LAMP, 12)
 
     edge = WIDE - 2.0
     for side in (-1, 1):
@@ -138,14 +138,12 @@ def add_passage(mesh: Mesh, terrain: Terrain, place: np.ndarray, near: Block):
 
     # Glazed roofs: only their ironwork, the panes would hide the sky.
     for a, b, half, eaves in ((PORCH, start, NARROW, ceiling), (start, end, WIDE, ceiling), (end, length - PORCH, NARROW, low_ceiling)):
-        ridge = eaves + half * 0.55
-        bars = np.linspace(a, b, round((b - a) / 1.15) + 1)
-        for side in (-1, 1):
-            for u in bars:
-                beam(mesh, *frame.space([(u, side * half, eaves), (u, 0, ridge)]), 0.07, IRON)
-            for t in (0, 0.5):
-                beam(mesh, *frame.space([(u, side * half * (1 - t), eaves + (ridge - eaves) * t) for u in (a, b)]), 0.13 if t == 0 else 0.06, IRON)
-        beam(mesh, *frame.space([(a, 0, ridge), (b, 0, ridge)]), 0.14, IRON)
+        turn = np.linspace(0, np.pi, 9)
+        vault = np.column_stack([half * np.cos(turn), eaves + half * 0.8 * np.sin(turn)])
+        for i, u in enumerate(np.linspace(a, b, round((b - a) / 1.15) + 1)):
+            tube(mesh, frame.space([(u, v, z) for v, z in vault]), 0.09 if i % 4 == 0 else 0.045, IRON, 4)
+        for i, (v, z) in enumerate(vault):
+            beam(mesh, *frame.space([(a, v, z), (b, v, z)]), 0.13 if i in (0, 4, 8) else 0.06, IRON)
 
     # The buildings go on above both entrances.
     for u0, u1, floor, face in ((-3, PORCH, top_floor, -1), (length - PORCH, length + 3, low_floor, 1)):
@@ -165,5 +163,4 @@ def add_passage(mesh: Mesh, terrain: Terrain, place: np.ndarray, near: Block):
                     statue(mesh, corner + inward * 0.35 + out * 0.25, floor + OPENING + 0.75, 0.8, MARBLE)
                 wide = np.linalg.norm(b - a)
                 mesh.box((a + b) / 2 + out * 0.2, along, wide + 0.3, 0.8, floor + OPENING, floor + OPENING + 0.75, STONE)
-                mesh.box((a + b) / 2 + out * 0.35, along, wide - 1.4, 0.2, floor + OPENING - 0.75, floor + OPENING - 0.05, IRON)
-                mesh.box((a + b) / 2 + out * 0.46, along, wide - 1.8, 0.04, floor + OPENING - 0.5, floor + OPENING - 0.3, surface(PLASTER, 0xC9A24A))
+                lettering(mesh, "PASSAGE POMMERAYE", a + along * 0.3 + out * 0.6, b - along * 0.25 + out * 0.6, floor + OPENING + 0.2, IRON)

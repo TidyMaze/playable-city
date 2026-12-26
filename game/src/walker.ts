@@ -1,5 +1,6 @@
 import * as THREE from 'three';
 import RAPIER from '@dimforge/rapier3d-compat';
+import { litByLamps } from './night.ts';
 import { Pose } from './pose.ts';
 
 export interface WalkerControls {
@@ -109,7 +110,7 @@ export class Walker {
   private buildFigure() {
     const round = (w: number, h: number, d: number, color: number) => {
       const shape = new THREE.CapsuleGeometry(w / 2, Math.max(0.001, h - w), 6, 14).scale(1, 1, d / w);
-      const mesh = new THREE.Mesh(shape, new THREE.MeshStandardMaterial({ color, roughness: 0.85 }));
+      const mesh = new THREE.Mesh(shape, litByLamps(new THREE.MeshStandardMaterial({ color, roughness: 0.85 })));
       mesh.castShadow = true;
       return mesh;
     };

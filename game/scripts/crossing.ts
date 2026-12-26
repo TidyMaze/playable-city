@@ -1,6 +1,6 @@
 /**
  * Carries the player across the city in a straight line, faster than the car's top speed, and records
- * every frame while tiles stream in and out. Usage: npm run crossing   (dev server must be running)
+ * every frame while tiles stream in and out. Usage: npm run crossing [-- hour]   (dev server must be running)
  */
 import { setTimeout as sleep } from 'node:timers/promises';
 import { play } from './chrome.ts';
@@ -9,7 +9,10 @@ const FROM = [-300, -600]; // game x and z: from north of the centre, across it 
 const TO = [250, 1150];
 const SPEED = 40; // m/s, 144 km/h
 
+const hour = Number(process.argv[2] ?? 13);
+
 await play(async (page) => {
+  await page.evaluate(`daylight.hour = ${hour}; 0`);
   await page.evaluate(`game.walker.body.setTranslation({ x: ${FROM[0]}, y: 60, z: ${FROM[1]} }, true); game.walker.pose.reset(game.walker.body);`);
   await page.settle();
   await page.watchFrames();

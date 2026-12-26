@@ -57,11 +57,27 @@ def pitched(mesh: Mesh, frame: Frame, u0, u1, half, eaves, ridge, cover: Surface
 
 
 def lathe(mesh: Mesh, centre, profile, cover: Surface, sides=16, start=0.0, turn=2 * np.pi):
-    """Turn a list of (radius, height), from bottom to top, around a vertical axis."""
+    """Turn a list of (radius, height), from bottom to top, around a vertical axis. More than eight sides look round."""
     angle = start + np.linspace(0, turn, sides + 1)
-    rings = [lift(centre + r * np.column_stack([np.cos(angle), np.sin(angle)]), z) for r, z in profile]
-    for low, high in zip(rings, rings[1:]):
-        mesh.quads(low[:-1], low[1:], high[1:], high[:-1], cover)
+    way = np.column_stack([np.cos(angle), np.sin(angle)])
+    rings = [lift(centre + r * way, z) for r, z in profile]
+    if sides <= 8:
+        for low, high in zip(rings, rings[1:]):
+            mesh.quads(low[:-1], low[1:], high[1:], high[:-1], cover)
+        return
+    slopes = np.diff(np.array(profile, float), axis=0)
+    along, up = angle * max(r for r, _ in profile), np.append(0, np.cumsum(np.linalg.norm(slopes, axis=1)))
+    out = np.column_stack([slopes[:, 1], -slopes[:, 0]]) / np.maximum(np.linalg.norm(slopes, axis=1, keepdims=True), 1e-9)
+    for i, (low, high) in enumerate(zip(rings, rings[1:])):
+        # Shared with the next part of the profile unless there is an edge between them.
+        ends = [out[i] + (out[k] if 0 <= k < len(out) and out[i] @ out[k] > 0.7 else 0) for k in (i - 1, i + 1)]
+        below, above = (np.column_stack([way * end[0], np.full(len(way), end[1])]) for end in ends)
+        mesh.smooth((low[:-1], low[1:], high[1:], high[:-1]), (below[:-1], below[1:], above[1:], above[:-1]),
+                    unroll(along[:-1], along[1:], up[i], up[i + 1]), cover)
+
+
+def unroll(left, right, low, high):
+    return [np.column_stack([side, np.full(len(side), height)]) for side, height in ((left, low), (right, low), (right, high), (left, high))]
 
 
 def tube(mesh: Mesh, path, radii, cover: Surface, sides=8, flat=1.0):
@@ -77,8 +93,15 @@ def tube(mesh: Mesh, path, radii, cover: Surface, sides=8, flat=1.0):
     top = np.cross(side, along)
     turn = np.linspace(0, 2 * np.pi, sides + 1) + np.pi / sides
     rings = [p + r * (np.cos(turn)[:, None] * s * flat + np.sin(turn)[:, None] * t) for p, r, s, t in zip(path, radii, side, top)]
-    for low, high in zip(rings, rings[1:]):
-        mesh.quads(low[1:], low[:-1], high[:-1], high[1:], cover)
+    slope = np.gradient(radii) / np.maximum(np.linalg.norm(np.gradient(path, axis=0), axis=1), 1e-9)
+    ways = [ring - p - t * r * s for ring, p, t, r, s in zip(rings, path, along, radii, slope)]
+    around, up = turn * float(radii.max()), np.append(0, np.cumsum(np.linalg.norm(np.diff(path, axis=0), axis=1)))
+    for i, (low, high, below, above) in enumerate(zip(rings, rings[1:], ways, ways[1:])):
+        if sides <= 8:
+            mesh.quads(low[1:], low[:-1], high[:-1], high[1:], cover)
+        else:
+            mesh.smooth((low[1:], low[:-1], high[:-1], high[1:]), (below[1:], below[:-1], above[:-1], above[1:]),
+                        unroll(around[1:], around[:-1], up[i], up[i + 1]), cover)
     for ring, centre, order in ((rings[0], path[0], 1), (rings[-1], path[-1], -1)):
         fan = np.stack([np.broadcast_to(centre, ring[1:].shape), ring[:-1], ring[1:]], 1)
         mesh.add(fan if order > 0 else fan[:, [0, 2, 1]], cover)
@@ -100,6 +123,31 @@ def lattice(mesh: Mesh, start: np.ndarray, end: np.ndarray, bays: int, cover: Su
             beam(mesh, now[k if i % 2 else (k + 1) % 4], then[(k + 1) % 4 if i % 2 else k], thick * 0.6, cover)
 
 
+# Strokes of capital letters, 1 high and 0.6 wide. Only those that a sign needs so far.
+LETTERS = {
+    "A": [[(0, 0), (0.3, 1), (0.6, 0)], [(0.12, 0.4), (0.48, 0.4)]],
+    "E": [[(0.6, 1), (0, 1), (0, 0), (0.6, 0)], [(0, 0.5), (0.45, 0.5)]],
+    "G": [[(0.6, 1), (0, 1), (0, 0), (0.6, 0), (0.6, 0.45), (0.35, 0.45)]],
+    "M": [[(0, 0), (0, 1), (0.3, 0.4), (0.6, 1), (0.6, 0)]],
+    "O": [[(0, 0), (0, 1), (0.6, 1), (0.6, 0), (0, 0)]],
+    "P": [[(0, 0), (0, 1), (0.6, 1), (0.6, 0.5), (0, 0.5)]],
+    "R": [[(0, 0), (0, 1), (0.6, 1), (0.6, 0.5), (0, 0.5)], [(0.2, 0.5), (0.6, 0)]],
+    "S": [[(0.6, 1), (0, 1), (0, 0.5), (0.6, 0.5), (0.6, 0), (0, 0)]],
+    "Y": [[(0, 1), (0.3, 0.5), (0.6, 1)], [(0.3, 0.5), (0.3, 0)]],
+}
+
+
+def lettering(mesh: Mesh, text: str, a: np.ndarray, b: np.ndarray, height: float, cover: Surface):
+    """Capitals filling the line from a to b, on a wall seen with a to its left."""
+    pitch = np.linalg.norm(b - a) / len(text)
+    along, size = (b - a) / np.linalg.norm(b - a), pitch / 0.85
+    for i, letter in enumerate(text):
+        for stroke in LETTERS.get(letter, []):
+            points = [[*(a + along * (i * pitch + x * size)), height + z * size] for x, z in stroke]
+            for now, then in zip(points, points[1:]):
+                beam(mesh, now, then, size * 0.16, cover)
+
+
 def steps(mesh: Mesh, frame: Frame, u0: float, u1: float, half: float, low: float, high: float, foot: float, cover: Surface):
     """A straight flight between u0 (at `low`) and u1 (at `high`), solid down to `foot`."""
     count = max(1, round((high - low) / 0.17))
@@ -108,12 +156,29 @@ def steps(mesh: Mesh, frame: Frame, u0: float, u1: float, half: float, low: floa
         mesh.box(frame([(u0 + (i + 0.5) * run, 0)])[0], frame.u, abs(run), half * 2, foot, low + (i + 1) * (high - low) / count, cover)
 
 
-FIGURE = [(0.33, 0), (0.31, 0.2), (0.25, 0.7), (0.2, 1.02), (0.26, 1.28), (0.25, 1.44), (0.08, 1.54), (0.08, 1.6), (0.13, 1.68), (0.14, 1.8), (0.08, 1.9), (0, 1.92)]
+FIGURE = [(0.36, 0), (0.31, 0.25), (0.24, 0.75), (0.19, 1.05), (0.23, 1.28), (0.21, 1.42), (0.07, 1.53), (0.07, 1.6), (0.12, 1.68), (0.13, 1.79), (0.08, 1.9), (0, 1.92)]
 
 
-def statue(mesh: Mesh, place: np.ndarray, base: float, size: float, cover: Surface, sides=10):
-    """A draped standing figure, 1.92 m tall at size 1."""
+def statue(mesh: Mesh, place: np.ndarray, base: float, size: float, cover: Surface, sides=10, ahead=(1.0, 0.0), raised=False):
+    """A draped standing figure, 1.92 m tall at size 1. `raised`: one arm up."""
     lathe(mesh, place, [(r * size, base + h * size) for r, h in FIGURE], cover, sides)
+    frame = Frame(place, ahead)
+    for side in (-1, 1):
+        up = raised and side < 0
+        arm = [(0, 0.2, 1.4), (0.12, 0.42, 1.62), (0.16, 0.44, 2.0)] if up else [(0, 0.2, 1.4), (0.06, 0.33, 1.12), (0.24, 0.2, 0.98)]
+        tube(mesh, frame.space([(u * size, side * v * size, base + h * size) for u, v, h in arm]), np.array([0.075, 0.062, 0.045]) * size, cover, 6)
+
+
+def reclining(mesh: Mesh, place: np.ndarray, ahead, base: float, size: float, cover: Surface):
+    """A figure lying on one elbow, 2.3 m long at size 1, its feet ahead."""
+    frame = Frame(place, ahead)
+    limb = lambda points, radii: tube(mesh, frame.space([(u * size, v * size, base + h * size) for u, v, h in points]), np.array(radii) * size, cover, 10)
+    limb([(0.12, 0, 0.24), (-0.25, 0, 0.36), (-0.6, 0, 0.72), (-0.72, 0, 0.95), (-0.76, 0, 1.04)], [0.27, 0.25, 0.25, 0.17, 0.07])
+    limb([(-0.76, 0, 1.0), (-0.76, 0, 1.1), (-0.75, 0, 1.22), (-0.74, 0, 1.34)], [0.07, 0.13, 0.14, 0.05])
+    limb([(0.0, -0.12, 0.24), (0.62, -0.14, 0.48), (1.1, -0.12, 0.14), (1.36, -0.1, 0.1)], [0.2, 0.14, 0.1, 0.06])
+    limb([(0.0, 0.12, 0.22), (0.7, 0.16, 0.2), (1.3, 0.16, 0.1), (1.5, 0.16, 0.12)], [0.2, 0.14, 0.1, 0.06])
+    limb([(-0.68, -0.22, 0.88), (-0.86, -0.3, 0.45), (-0.62, -0.3, 0.1)], [0.09, 0.075, 0.06])
+    limb([(-0.66, 0.22, 0.88), (-0.28, 0.34, 0.68), (0.12, 0.28, 0.6)], [0.09, 0.07, 0.05])
 
 
 def column(mesh: Mesh, place: np.ndarray, base: float, top: float, radius: float, cover: Surface, sides=12, along=(1.0, 0.0)):

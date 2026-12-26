@@ -1,4 +1,4 @@
-/** Screenshots of known places, to compare with reality. Usage: npm run views [-- name ...]   (dev server must be running) */
+/** Screenshots of known places, to compare with reality. Usage: npm run views [-- hour] [name ...]   (dev server must be running) */
 import { play } from './chrome.ts';
 
 // Lambert-93 position to look from, and to look at. height: above the ground there, for views from the air. look: metres above
@@ -36,8 +36,6 @@ const VIEWS: Record<string, { from: [number, number]; to: [number, number]; heig
   'tabarly-deck': { from: [357399, 6688880], to: [357388, 6688960], eye: 12.4, aim: 18 },
   beaujoire: { from: [357830, 6693650], to: [357998, 6693768], height: 75, look: 12 },
   'beaujoire-pitch': { from: [358000, 6693716], to: [357985, 6693800], look: 12 },
-  'musee-corner': { from: [356003, 6689848], to: [356018, 6689833], look: 0.5 },
-  'musee-corner-above': { from: [355990, 6689800], to: [356014, 6689837], height: 45 },
   bouffay: { from: [355607, 6689310], to: [355570, 6689330] },
   suburb: { from: [357210, 6692010], to: [357290, 6692060] },
   'suburb-above': { from: [357100, 6691900], to: [357300, 6692100], height: 70 },
@@ -47,10 +45,11 @@ const VIEWS: Record<string, { from: [number, number]; to: [number, number]; heig
   'pont-clemenceau': { from: [356960, 6687600], to: [356794, 6687936], height: 40 },
 };
 
-const wanted = process.argv.slice(2);
+const hour = Number(process.argv[2]) || 13;
+const wanted = process.argv.slice(2).filter((word) => !Number(word));
 
 await play(async (page) => {
-  await page.evaluate(`document.getElementById('playing').hidden = true; tour.step = () => {}; for (const child of game.scene.children) if (child.material?.fog === false) child.visible = false; 0`); // the city alone
+  await page.evaluate(`document.getElementById('playing').hidden = true; tour.step = () => {}; daylight.hour = ${hour}; daylight.update(0, game.focus); {const u = daylight.update.bind(daylight); daylight.update = (dt, focus) => u(0, focus);} for (const child of game.scene.children) if (child.material?.fog === false && child.renderOrder !== 1) child.visible = false; 0`); // the city alone
   for (const [name, { from, to, height, look, eye, aim }] of Object.entries(VIEWS)) {
     if (wanted.length && !wanted.includes(name)) continue;
     const [x, z, tx, tz] = [from[0] - ORIGIN[0], ORIGIN[1] - from[1], to[0] - ORIGIN[0], ORIGIN[1] - to[1]];
@@ -77,6 +76,6 @@ await play(async (page) => {
       game.walker.mesh.visible = false;
     })()`);
     await page.settle();
-    await page.shot(`view-${name}`);
+    await page.shot(`view-${name}${hour === 13 ? '' : `-${hour}h`}`);
   }
 });

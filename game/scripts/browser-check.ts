@@ -41,6 +41,15 @@ await play(async (page) => {
   console.log(`frame time at 1080p: ${await page.frameTimes()}`);
   console.log(await page.evaluate(`JSON.stringify({ ...renderer.info.render, ...game.city?.stats })`));
 
+  await page.expect('the clock is shown', '/^\\d+:\\d\\d/.test(document.getElementById("street").textContent)');
+  await page.evaluate('window.hour_ = daylight.hour; 0');
+  await page.hold(['KeyT'], 80);
+  await sleep(1500);
+  await page.expect('T makes it one hour later', 'daylight.hour - hour_ > 1 && daylight.hour - hour_ < 1.1');
+  await page.evaluate('daylight.hour = 22; 0');
+  await sleep(500);
+  await page.shot('5-night');
+
   await page.evaluate('window.first_ = tour.progress.next; 0');
   await page.evaluate(goTo(40));
   await sleep(600);
@@ -50,6 +59,7 @@ await play(async (page) => {
   await page.expect('arriving moves on to the next place', 'tour.progress.next === first_ + 1');
   await page.expect('the card names the place', 'document.getElementById("card").innerText.includes(game.city.index.places[first_].name)');
   await page.shot('4-arrival');
+  await page.expect('the hour is kept', 'JSON.parse(localStorage.getItem("nantes")).hour >= 22');
   await page.expect('progress is kept', 'JSON.parse(localStorage.getItem("nantes")).progress.next === first_ + 1');
   await page.evaluate('location.reload()');
   await sleep(500);

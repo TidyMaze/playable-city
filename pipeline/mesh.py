@@ -32,10 +32,16 @@ class Facade(NamedTuple):
 
 
 NO_FACADE = Facade(0, 0, 0)
+ROUND = Facade(0, 0, 1)  # no windows either: the bays are metres along and up a round surface, for its texture
 
 
 def surface(layer: int, hex_value: int) -> Surface:
     return Surface(layer, colour(hex_value))
+
+
+def glowing(hex_value: int) -> Surface:
+    """Shines at night: the game reads it from the opacity, which nothing else uses."""
+    return Surface(PLASTER, np.append(colour(hex_value)[:3], 0).astype(np.uint8))
 
 
 def colour(hex_value: int) -> np.ndarray:
@@ -97,6 +103,14 @@ class Mesh:
         """Add (n, 3) corner arrays, counter-clockwise seen from the visible side. `bays`: the same four corners, (n, 2) each."""
         split = lambda a, b, c, d: np.concatenate([np.stack([a, b, c], 1), np.stack([a, c, d], 1)])
         self.add(split(a, b, c, d), cover, normals, bays=None if bays is None else split(*bays), facade=facade)
+
+    def smooth(self, corners, normals, unrolled, cover: Surface):
+        """Quads like `quads`, but with a normal for each corner, so that they look like one round surface. `unrolled`: metres along and up."""
+        split = lambda a, b, c, d: np.concatenate([np.stack([a, b, c], 1), np.stack([a, c, d], 1)])
+        points, normals, unrolled = split(*corners), split(*normals), split(*unrolled)
+        wide = np.linalg.norm(np.cross(points[:, 1] - points[:, 0], points[:, 2] - points[:, 0]), axis=1) > 1e-6
+        self.add(points[wide], cover, normals[wide] / np.maximum(np.linalg.norm(normals[wide], axis=2, keepdims=True), 1e-9),
+                 bays=unrolled[wide], facade=ROUND)
 
     def box(self, centre, along, length: float, thickness: float, bottom: float, top: float, cover: Surface):
         """An upright box, `along` being the unit vector of its length. No underside."""

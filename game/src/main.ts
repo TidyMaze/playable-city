@@ -3,10 +3,13 @@ import RAPIER from '@dimforge/rapier3d-compat';
 import { Beacon } from './beacon.ts';
 import { ChaseCamera } from './chase-camera.ts';
 import type { Spawn } from './city.ts';
+import { Daylight } from './daylight.ts';
 import { Game, IDLE, STEP } from './game.ts';
 import { Input } from './input.ts';
+import { pixels } from './lamps.ts';
 import { Marker } from './marker.ts';
 import { loadLook } from './material.ts';
+import { LampMap, night } from './night.ts';
 import { Sound } from './sound.ts';
 import { Tour, type Arrival, type Progress } from './tour.ts';
 
@@ -18,9 +21,10 @@ const renderer = new THREE.WebGLRenderer({ antialias: true, powerPreference: 'hi
 renderer.setPixelRatio(Math.min(devicePixelRatio, 2));
 renderer.shadowMap.enabled = true;
 renderer.toneMapping = THREE.ACESFilmicToneMapping;
+renderer.setClearColor(0, 0); // the lamp map starts from nothing
 document.body.prepend(renderer.domElement);
 
-const { look, sky, environment, sun: sunward, time } = await loadLook(`${import.meta.env.BASE_URL}textures/`, renderer);
+const { look, sky, environment, sun, time } = await loadLook(`${import.meta.env.BASE_URL}textures/`, renderer);
 const testing = new URLSearchParams(location.search).has('test-ground');
 const read = async (name: string) => {
   const response = await fetch(`${import.meta.env.BASE_URL}cities/nantes/${name}`);
@@ -42,17 +46,10 @@ const input = new Input(renderer.domElement);
 const chase = new ChaseCamera(game.walker.heading);
 const { scene } = game;
 
-scene.background = sky;
-scene.environment = environment;
-scene.environmentIntensity = 0.7;
-scene.fog = new THREE.Fog(0xb6bdcd, 200, 980);
+const START = 16; // o'clock, the first time
 const SHADOWS = 170; // metres around the player
-const sun = new THREE.DirectionalLight(0xffedd2, 2.9);
-sun.castShadow = true;
-sun.shadow.mapSize.set(4096, 4096);
-sun.shadow.normalBias = 0.08;
-Object.assign(sun.shadow.camera, { left: -SHADOWS, right: SHADOWS, top: SHADOWS, bottom: -SHADOWS, near: 1, far: 700 });
-scene.add(sun, sun.target);
+const daylight = new Daylight(scene, sky, environment, sun, saved?.hour ?? START, SHADOWS);
+const lampMap = new LampMap();
 
 const beacon = tour && new Beacon(scene);
 const markers = { goal: new Marker(element('goal-marker')), car: new Marker(element('car-marker')) };
@@ -67,7 +64,7 @@ let sound: Sound | undefined;
 let muted = localStorage.getItem('muted') === 'yes';
 
 /** What the browser kept from last time, if it is still readable. */
-function load(): { progress: Progress; car?: Spawn } | undefined {
+function load(): { progress: Progress; car?: Spawn; hour?: number } | undefined {
   try {
     return JSON.parse(localStorage.getItem('nantes') ?? 'null') ?? undefined;
   } catch {
@@ -76,7 +73,7 @@ function load(): { progress: Progress; car?: Spawn } | undefined {
 }
 
 function save(progress: Progress, car?: Spawn) {
-  localStorage.setItem('nantes', JSON.stringify({ progress, car }));
+  localStorage.setItem('nantes', JSON.stringify({ progress, car, hour: daylight.hour }));
 }
 
 const clock = (seconds: number) => `${Math.floor(seconds / 60)}:${String(Math.floor(seconds % 60)).padStart(2, '0')}`;
@@ -154,6 +151,7 @@ element('restart').addEventListener('click', () => {
   location.reload();
 });
 addEventListener('keydown', ({ code, repeat }) => {
+  if (code === 'KeyT') daylight.skip(1);
   if (code !== 'KeyM' || repeat) return;
   muted = !muted;
   localStorage.setItem('muted', muted ? 'yes' : 'no');
@@ -163,6 +161,7 @@ addEventListener('keydown', ({ code, repeat }) => {
 function resize() {
   renderer.setSize(innerWidth, innerHeight);
   chase.camera.aspect = innerWidth / innerHeight;
+  pixels.value = renderer.domElement.height;
 }
 addEventListener('resize', resize);
 resize();
@@ -188,9 +187,9 @@ renderer.setAnimationLoop((now: number) => {
   input.yawDelta = input.pitchDelta = 0;
   sound?.update(game);
 
-  // Move the shadow area in 10 m jumps: following smoothly would make shadow edges crawl.
-  sun.target.position.copy(game.focus).divideScalar(10).round().multiplyScalar(10);
-  sun.position.copy(sun.target.position).addScaledVector(sunward, 350);
+  daylight.update(dt, game.focus);
+  game.car.headlights = game.driving ? night.dark.value : 0;
+  if (game.city) lampMap.update(renderer, game.city.pools, game.city.lampChanges, game.focus);
   time.value = now / 1000;
 
   renderer.render(scene, chase.camera);
@@ -199,10 +198,10 @@ renderer.setAnimationLoop((now: number) => {
   frames++;
   if (now - fpsSince > 500) {
     if (import.meta.env.DEV) element('fps').textContent = `${Math.round((frames * 1000) / (now - fpsSince))} fps`;
-    element('street').textContent = game.city?.streetAt(game.focus) ?? '';
+    element('street').textContent = [daylight.clock, game.city?.streetAt(game.focus)].filter(Boolean).join('  ·  ');
     frames = 0;
     fpsSince = now;
   }
 });
 
-if (import.meta.env.DEV) Object.assign(window, { game, chase, renderer, tour, listen: () => sound });
+if (import.meta.env.DEV) Object.assign(window, { game, chase, renderer, tour, daylight, listen: () => sound });

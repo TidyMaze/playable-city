@@ -1,4 +1,5 @@
 import * as THREE from 'three';
+import { litByLamps } from './night.ts';
 
 /** A small three-door hatchback, built from its side view. Nose to -Z, wheels at ±1.3 m, body origin 0.5 m above the road. */
 type Point = [z: number, y: number];
@@ -7,13 +8,13 @@ const HALF_WIDTH = 0.8;
 const BELT = 0.42; // bottom of the windows
 const ROOF = 0.92;
 
-const paint = new THREE.MeshPhysicalMaterial({ color: 0xa3241f, roughness: 0.45, metalness: 0.2, clearcoat: 0.8, clearcoatRoughness: 0.12 });
-const glass = new THREE.MeshStandardMaterial({ color: 0x1a2126, roughness: 0.06, metalness: 0.5 });
-const dark = new THREE.MeshStandardMaterial({ color: 0x17191b, roughness: 0.85 });
-const steel = new THREE.MeshStandardMaterial({ color: 0xb9bdc1, roughness: 0.35, metalness: 0.7 });
-const lamp = new THREE.MeshStandardMaterial({ color: 0xf4f1e4, roughness: 0.15, metalness: 0.3 });
-const tail = new THREE.MeshStandardMaterial({ color: 0x8c0f10, roughness: 0.2 });
-const plate = new THREE.MeshStandardMaterial({ color: 0xe8e8e2, roughness: 0.6 });
+const paint = litByLamps(new THREE.MeshPhysicalMaterial({ color: 0xa3241f, roughness: 0.45, metalness: 0.2, clearcoat: 0.8, clearcoatRoughness: 0.12 }));
+const glass = litByLamps(new THREE.MeshStandardMaterial({ color: 0x1a2126, roughness: 0.06, metalness: 0.5 }));
+const dark = litByLamps(new THREE.MeshStandardMaterial({ color: 0x17191b, roughness: 0.85 }));
+const steel = litByLamps(new THREE.MeshStandardMaterial({ color: 0xb9bdc1, roughness: 0.35, metalness: 0.7 }));
+export const headlamp = new THREE.MeshStandardMaterial({ color: 0xf4f1e4, emissive: 0xfff0d2, emissiveIntensity: 0, roughness: 0.15, metalness: 0.3 });
+export const tailLamp = new THREE.MeshStandardMaterial({ color: 0x8c0f10, emissive: 0xff1408, emissiveIntensity: 0, roughness: 0.2 });
+const plate = litByLamps(new THREE.MeshStandardMaterial({ color: 0xe8e8e2, roughness: 0.6 }));
 
 function add(geometry: THREE.BufferGeometry, material: THREE.Material, x = 0, y = 0, z = 0) {
   const mesh = new THREE.Mesh(geometry, material);
@@ -101,8 +102,8 @@ export function buildBodywork(wheelbase: number) {
   ];
   for (const side of [-1, 1]) {
     parts.push(
-      add(new THREE.SphereGeometry(1, 16, 10).scale(0.2, 0.075, 0.09), lamp, side * 0.58, 0.14, -1.93),
-      add(new THREE.SphereGeometry(1, 12, 8).scale(0.09, 0.14, 0.06), tail, side * 0.68, 0.26, 1.93),
+      add(new THREE.SphereGeometry(1, 16, 10).scale(0.2, 0.075, 0.09), headlamp, side * 0.58, 0.14, -1.93),
+      add(new THREE.SphereGeometry(1, 12, 8).scale(0.09, 0.14, 0.06), tailLamp, side * 0.68, 0.26, 1.93),
       add(new THREE.SphereGeometry(1, 10, 8).scale(0.09, 0.065, 0.05), paint, side * 0.92, BELT + 0.1, -0.52),
       box(dark, 0.015, 0.03, 0.14, side * 0.862, 0.3, 0.42), // door handle
     );

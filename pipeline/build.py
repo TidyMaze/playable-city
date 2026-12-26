@@ -17,6 +17,7 @@ import shapely
 import fetch
 import greenery
 import landmarks
+import lighting
 import monuments
 import passage
 from buildings import Block, add_building
@@ -59,7 +60,9 @@ def build_cell(x: int, y: int, wanted: list[tuple[int, int]], origin: tuple[int,
     trunks = shapely.union_all([areas["road"], areas["street"], areas["water"], monuments.clearings(special), *(b.footprint for b in block.buildings)])
     trees = greenery.trees(x, y, listed, trunks)
 
-    count = {"tiles": 0, "buildings": 0, "trees": 0, "triangles": 0, "bytes": 0}
+    lamps = lighting.lights(terrain, roads, areas, block, special)
+
+    count = {"tiles": 0, "buildings": 0, "trees": 0, "lamps": 0, "triangles": 0, "bytes": 0}
     lowest = float(min(terrain.waters.min(), terrain.heights.min()))
     for corner in wanted:
         mesh = Mesh()
@@ -80,6 +83,10 @@ def build_cell(x: int, y: int, wanted: list[tuple[int, int]], origin: tuple[int,
         # East, north and altitude in decimetres from the tile corner, height and crown width in decimetres, kind.
         rows = np.column_stack([(planted[:, 0] - corner[0]) * 10, (planted[:, 1] - corner[1]) * 10, height * 10, planted[:, 2:4] * 10, planted[:, 4]])
 
+        lit = lamps[(lamps[:, 0] // TILE * TILE == corner[0]) & (lamps[:, 1] // TILE * TILE == corner[1])]
+        # East and north from the tile corner, altitude and height in decimetres, bearing of the arm, kind.
+        lamp_rows = np.column_stack([(lit[:, :2] - corner) * 10, lit[:, 2:4] * 10, lit[:, 4:]])
+
         box = shapely.box(*corner, corner[0] + TILE, corner[1] + TILE)
         names = []
         for line, feature in zip(lines, roads):
@@ -87,10 +94,12 @@ def build_cell(x: int, y: int, wanted: list[tuple[int, int]], origin: tuple[int,
             if name and line.intersects(box):
                 points = shapely.get_coordinates(shapely.simplify(line, 0.5))
                 names.append([name, np.round((points - origin) * [1, -1], 1).ravel().tolist()])
-        data = gzip.compress(mesh.glb(corner, {"streets": names, "trees": np.round(rows).astype(int).ravel().tolist()}), 9, mtime=0)
+        data = gzip.compress(mesh.glb(corner, {"streets": names, "trees": np.round(rows).astype(int).ravel().tolist(),
+                                              "lamps": np.round(lamp_rows).astype(int).ravel().tolist()}), 9, mtime=0)
         (output / f"{(corner[0] - origin[0]) // TILE}_{(corner[1] - origin[1]) // TILE}.glb.gz").write_bytes(data)
         count["tiles"] += 1
         count["trees"] += len(planted)
+        count["lamps"] += int((lit[:, 5] == lighting.POST).sum())
         count["buildings"] += len(by_tile.get(corner, []))
         count["triangles"] += sum(len(points) for points in mesh.points) // 3
         count["bytes"] += len(data)
@@ -173,7 +182,7 @@ def main():
     index = {"name": config["name"], "tile": TILE, "lowest": round(min(lowest for _, lowest in results), 1),
              **chosen, "tiles": names}
     (output / "index.json").write_text(json.dumps(index), encoding="utf-8")
-    print(f"{config['name']}: {total['tiles']} tiles, {total['buildings']} buildings, {total['trees']} trees, {total['triangles']:,} triangles, "
+    print(f"{config['name']}: {total['tiles']} tiles, {total['buildings']} buildings, {total['trees']} trees, {total['lamps']} street lamps, {total['triangles']:,} triangles, "
           f"{total['bytes'] / 1e6:.1f} MB in {time.time() - start:.0f} s, {fetched:.0f} s of it downloading")
 
 

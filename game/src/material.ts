@@ -1,5 +1,6 @@
 import * as THREE from 'three';
 import { HDRLoader } from 'three/addons/loaders/HDRLoader.js';
+import { litByLamps } from './night.ts';
 
 /** Everything the city is painted with. Plain materials are enough for tests, which have no images. */
 export interface Look {
@@ -58,7 +59,10 @@ export async function loadLook(folder: string, renderer: THREE.WebGLRenderer) {
   }
 
   sky.colorSpace = THREE.SRGBColorSpace;
-  sky.mapping = light.mapping = THREE.EquirectangularReflectionMapping;
+  sky.generateMipmaps = false; // would leave a seam where the picture closes
+  sky.minFilter = THREE.LinearFilter;
+  sky.wrapS = THREE.RepeatWrapping;
+  light.mapping = THREE.EquirectangularReflectionMapping;
   // The sun is a separate light, placed where the picture shows it. The sky must not light the scene a second time.
   const values = light.image.data as Float32Array;
   const { width, height } = light.image as { width: number; height: number };
@@ -77,15 +81,15 @@ export async function loadLook(folder: string, renderer: THREE.WebGLRenderer) {
   leaves.anisotropy = 4;
   const time = { value: 0 };
   const look: Look = {
-    city: cityMaterial({
+    city: litByLamps(cityMaterial({
       surfaceColour: { value: layers(surfaceColour, true) },
       surfaceNormal: { value: layers(surfaceNormal, false) },
       facadeColour: { value: layers(facadeColour, true) },
       facadeNormal: { value: layers(facadeNormal, false) },
-    }),
-    water: waterMaterial(time),
-    leaves: leafMaterial(leaves),
-    bark: new THREE.MeshStandardMaterial({ color: 0x5d5347, roughness: 0.95 }),
+    })),
+    water: litByLamps(waterMaterial(time)),
+    leaves: litByLamps(leafMaterial(leaves)),
+    bark: litByLamps(new THREE.MeshStandardMaterial({ color: 0x5d5347, roughness: 0.95 })),
   };
   return { look, sky, environment, sun, time };
 }
@@ -123,7 +127,8 @@ function cityMaterial(uniforms: Record<string, THREE.IUniform>) {
       .replace('#include <color_fragment>', '')
       .replace('#include <roughnessmap_fragment>', 'float roughnessFactor = rough;')
       .replace('#include <metalnessmap_fragment>', 'float metalnessFactor = shine;')
-      .replace('#include <normal_fragment_maps>', 'normal = normalize((viewMatrix * vec4(bent, 0.0)).xyz);');
+      .replace('#include <normal_fragment_maps>', 'normal = normalize((viewMatrix * vec4(bent, 0.0)).xyz);')
+      .replace('#include <emissivemap_fragment>', '#include <emissivemap_fragment>\n totalEmissiveRadiance += inside;');
   };
   return material;
 }
@@ -135,7 +140,7 @@ flat in vec4 vSurface;
 varying vec2 vBays;
 varying vec3 vPlace;
 varying vec3 vFace;
-vec3 painted, bent;
+vec3 painted, bent, inside;
 float rough, shine;
 
 const float AVERAGE = 0.4; // see models/pack.py
@@ -192,13 +197,34 @@ vec3 accentOf(int which, float seed, float bay) {
   return pick < 0.9 ? vec3(0.45, 0.43, 0.38) : vec3(0.06, 0.13, 0.20);
 }
 
+// Light behind the window of a room, at a spot of its bay counted from the top left. Two windows side by side share a room.
+vec3 roomLight(int which, vec2 cell, vec2 spot, float seed) {
+  if (which == 14) { // stained glass
+    vec2 pane = floor(vec2(cell.x + spot.x, cell.y + spot.y) * vec2(26.0, 34.0));
+    float hue = hash(pane + seed);
+    vec3 tint = hue < 0.4 ? vec3(0.10, 0.16, 0.60) : hue < 0.65 ? vec3(0.62, 0.09, 0.05) : hue < 0.9 ? vec3(0.85, 0.50, 0.14) : vec3(0.12, 0.42, 0.16);
+    return tint * dark * (0.35 + 0.65 * hash(pane + 9.0)) * 0.8;
+  }
+  float room = which == 5 ? floor(cell.x / 3.0) : floor(cell.x / 2.0);
+  float share = which == 5 || which == 4 ? shops : which == 13 ? dark : which == 12 ? homes * 0.55 : homes;
+  if (dice(room, cell.y + 17.0, seed + 5.0) >= share) return vec3(0);
+  float pick = dice(room, cell.y + 31.0, seed + 9.0);
+  vec3 tint = which == 5 || which == 12 || which == 13 ? mix(vec3(1.0, 0.74, 0.44), vec3(0.95, 0.95, 0.9), pick)
+    : pick < 0.62 ? vec3(1.0, 0.56, 0.23) : pick < 0.93 ? vec3(1.0, 0.76, 0.46) : vec3(0.36, 0.5, 0.95);
+  float curtains = 0.72 + 0.28 * noise(vec2((cell.x + spot.x) * 13.0, seed + cell.y * 5.0));
+  if (which == 5) curtains = 0.75 * mix(1.0, 0.25 + 0.6 * noise(vec2((cell.x + spot.x) * 19.0, spot.y * 7.0 + seed)), smoothstep(0.45, 0.7, spot.y)); // things on display
+  return tint * curtains * mix(1.15, 0.55, spot.y) * mix(0.35, 1.05, dice(room, cell.y + 43.0, seed));
+}
+
 void paint() {
+  inside = vec3(0);
   int layer = int(vSurface.x + 0.5);
   vec3 face = normalize(vFace);
   bool flatland = layer <= 4 || abs(face.y) > 0.97;
   vec3 across = flatland ? vec3(1, 0, 0) : normalize(cross(vec3(0, 1, 0), face));
   vec3 upward = flatland ? vec3(0, 0, -1) : cross(face, across);
   vec2 place = vec2(dot(vPlace, across), -dot(vPlace, upward));
+  if (vSurface.y < 0.5 && vSurface.w > 0.5) place = vec2(vBays.x, -vBays.y); // round: unrolled beforehand
 
   vec3 at = vec3(place / SIZES[layer], float(layer));
   vec3 colour = mix(vec3(1), texture(surfaceColour, at).rgb / AVERAGE, CONTRAST[layer]) * vColor.rgb;
@@ -228,6 +254,7 @@ void paint() {
       colour = mix(colour, front, cover) * mix(1.0, relief.a, 0.85);
       rough = mix(rough, relief.b, cover);
       shine = glass * 0.7; // panes mirror part of the sky
+      inside = glass * roomLight(which, cell, spot.xy, seed);
       colour = mix(colour, colour * 0.6 + (style == 5 ? vec3(0.27, 0.31, 0.34) : vec3(0.13, 0.145, 0.16)), glass);
       bump = mix(bump, (relief.xy * 2.0 - 1.0) * 1.0, cover);
     }
