@@ -43,22 +43,24 @@ def street_name(road: dict) -> str:
 
 def build_cell(x: int, y: int, wanted: list[tuple[int, int]], origin: tuple[int, int], output: Path, listed: np.ndarray, special: dict) -> tuple[dict, float]:
     """Write the wanted tiles (south-west corners) of one square kilometre."""
-    roads = [f for f in fetch.features("troncon_de_route", x, y) if not f["properties"]["fictif"]]
+    yard = monuments.castle_yard(special)
+    roads = [f for f in fetch.features("troncon_de_route", x, y)
+             if not f["properties"]["fictif"] and not yard.contains(shapely.force_2d(shapely.geometry.shape(f["geometry"])))]
     waters = fetch.features("surface_hydrographique", x, y)
     terrain = Terrain(fetch.terrain(x, y), x, y, roads)
-    terrain.flatten(special.get("level", []))
+    terrain.flatten(monuments.levels(special))
     lines = [shapely.force_2d(shapely.geometry.shape(f["geometry"])) for f in roads]
     streets = shapely.STRtree([line for line, f in zip(lines, roads) if level(f) == 0])
     block = Block(fetch.features("batiment", x, y), terrain, streets, fetch.photo(x, y), x, y, monuments.cuts(special))
     near = shapely.box(x - TILE, y - TILE, x + CELL + TILE, y + CELL + TILE)
     dug = shapely.union_all([passage.dug(place, block.removed) for place in monuments.spots(special, "passage") if near.contains(shapely.Point(place[:2]))])
-    areas = surfaces(roads, waters, greenery.lawns(x, y), block.paved(), dug)
+    areas = surfaces(roads, waters, greenery.lawns(x, y), block.paved(), dug, monuments.laid(special))
 
     by_tile: dict[tuple[int, int], list] = {}
     for building in block.buildings:
         by_tile.setdefault(tuple(int(v // TILE * TILE) for v in building.corner), []).append(building)
     trunks = shapely.union_all([areas["road"], areas["street"], areas["water"], monuments.clearings(special), *(b.footprint for b in block.buildings)])
-    trees = greenery.trees(x, y, listed, trunks)
+    trees = np.concatenate([greenery.trees(x, y, listed, trunks), monuments.planted(special)])
 
     lamps = lighting.lights(terrain, roads, areas, block, special)
 

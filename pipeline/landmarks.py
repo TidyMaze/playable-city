@@ -6,13 +6,13 @@ from dataclasses import replace
 import numpy as np
 import shapely
 
+from castle import castle
 from buildings import CHURCH, NOBLE, OFFICE, PALACE, TUFFEAU, Block, Building, add_hip
 from ground import Terrain
 from mesh import ASHLAR, CONCRETE, GRASS, PLASTER, ROOFING, RUBBLE, SLATE, Mesh, Surface, polygons, surface, triangulate
 from shapes import Frame, beam, block, lathe, lift, pitched, portico, statue, tube
 
-STONE, SLATES, SCHIST = TUFFEAU[2], surface(SLATE, 0x4A505B), surface(ASHLAR, 0x9C8B70)
-PALE, HOLE = surface(ASHLAR, 0xDDD6C6), surface(PLASTER, 0x2A2522)
+STONE, SLATES, PALE = TUFFEAU[2], surface(SLATE, 0x4A505B), surface(ASHLAR, 0xDDD6C6)
 DOOR, RED_DOOR = surface(PLASTER, 0x3B2A20), surface(PLASTER, 0x7C2C27)
 
 
@@ -127,82 +127,6 @@ def tower_block(mesh: Mesh, terrain: Terrain, building: Building, block_: Block)
     block(mesh, crown if shapely.is_ccw(shapely.LinearRing(crown)) else crown[::-1], top, top + 7, rib)
     mast = np.array(building.footprint.centroid.coords[0])
     lathe(mesh, mast, [(0.7, top + 7), (0.5, top + 18), (0.15, top + 30)], surface(PLASTER, 0xB04A3A), 8)
-
-
-def rampart(mesh: Mesh, terrain: Terrain, building: Building, block_: Block):
-    """The dukes' castle: tan stone walls and round towers, the top standing out on a row of corbels."""
-    crest, area = building.gutter - 0.4, building.footprint
-    walk = surface(CONCRETE, 0x8A857B)
-    if 4 * np.pi * area.area / area.length ** 2 > 0.85:
-        round_tower(mesh, np.array(area.centroid.coords[0]), (area.area / np.pi) ** 0.5, building.base, crest, walk)
-        return
-    ring = shapely.get_coordinates(shapely.geometry.polygon.orient(area.simplify(0.15)).exterior)[:-1]
-    block(mesh, ring, building.base, crest - 1, SCHIST, lid=walk)
-    wide = shapely.geometry.polygon.orient(shapely.geometry.polygon.orient(area.simplify(0.15)).buffer(0.5, join_style="mitre"))
-    wall = shapely.get_coordinates(wide.exterior)[:-1]
-    for a, b in zip(wall, np.roll(wall, -1, axis=0)):
-        length = np.linalg.norm(b - a)
-        if length < 0.3:
-            continue
-        along = (b - a) / length
-        inside = np.array([-along[1], along[0]]) * 0.3
-        mesh.box((a + b) / 2 + inside, along, length + 0.1, 0.6, crest - 2.4, crest - 0.6, SCHIST)
-        for at in np.arange(0.5, length, 1.1):
-            mesh.box(a + along * at + inside * 1.4, along, 0.45, 0.55, crest - 3.3, crest - 2.4, SCHIST)
-        for at in np.arange(1.7, length - 1, 3.4):
-            mesh.box(a + along * at + inside, along, 2.6, 0.6, crest - 0.6, crest + 0.3, SCHIST)
-
-
-def round_tower(mesh: Mesh, centre: np.ndarray, radius: float, base: float, crest: float, walk: Surface):
-    """`crest`: height of its top. The corbels are lower, under a plain drum."""
-    belt = crest - min(8.0, (crest - base) * 0.3)
-    lathe(mesh, centre, [(radius + 0.9, base), (radius + 0.1, base + 5), (radius, belt - 1.2)], SCHIST, 40)
-    lathe(mesh, centre, [(radius, belt), (radius + 0.75, belt), (radius + 0.75, crest - 1.4), (radius + 0.95, crest - 1.3), (radius + 0.95, crest - 0.9), (radius + 0.75, crest - 0.8),
-                         (radius + 0.75, crest), (radius - 0.2, crest), (radius - 0.2, crest - 1.1), (0, crest - 1.1)], SCHIST, 40)
-    lathe(mesh, centre, [(radius - 0.2, crest - 1.08), (0, crest - 1.08)], walk, 40)
-    lathe(mesh, centre, [(radius, belt - 1.2), (radius, belt)], SCHIST, 40)
-    around = lambda turn: np.array([np.cos(turn), np.sin(turn)])
-    count = round(2 * np.pi * radius / 1.15)
-    for i in range(count):
-        way = around(2 * np.pi * i / count)
-        side = np.array([-way[1], way[0]])
-        mesh.box(centre + way * (radius + 0.3), side, 0.5, 0.8, belt - 0.75, belt, SCHIST)
-        mesh.box(centre + way * (radius + 0.12), side, 0.5, 0.45, belt - 1.4, belt - 0.75, SCHIST)
-    for i in range(7):
-        for low, tall, wide, shift, out in ((belt + (crest - belt) * 0.42, 1.0, 0.7, 0.2, 0.72), (base + (belt - base) * 0.62, 1.7, 1.2, 0.62, 0.0)):
-            way = around(i * 2 * np.pi / 7 + shift)
-            side = np.array([-way[1], way[0]])
-            mesh.box(centre + way * (radius + out), side, wide + 0.35, 0.16, low - 0.2, low + tall + 0.25, PALE)
-            mesh.box(centre + way * (radius + out + 0.02), side, wide, 0.18, low, low + tall, HOLE)
-
-
-def palace(mesh: Mesh, terrain: Terrain, building: Building, block_: Block):
-    """The dukes' lodgings: white stone under a very steep slate roof with tall stone dormers, on a tan wall where they stand in the moat."""
-    total = building.gutter - building.floor
-    gutter = building.floor + total * 0.6
-    lower = replace(building, gutter=gutter, rise=total * 0.4, style=PALACE, old=True, wall=PALE, roof=SLATES, storeys=4, fronts=True)
-    add_hip(mesh, lower, block_, steepest=2.2)
-    ring = shapely.get_coordinates(shapely.geometry.polygon.orient(building.footprint.simplify(0.4)).exterior)
-    for a, b in zip(ring[:-1], ring[1:]):
-        length = np.linalg.norm(b - a)
-        if length < 1:
-            continue
-        along = (b - a) / length
-        out, middle = np.array([along[1], -along[0]]), (a + b) / 2
-        if float(terrain.height((middle + out * 4)[None])[0]) < building.floor - 2.5:
-            top = building.floor + total * 0.3
-            mesh.box(middle + out * 0.1, along, length + 0.4, 0.7, building.base, top, SCHIST)
-            mesh.box(middle + out * 0.2, along, length + 0.6, 0.8, top, top + 0.35, PALE)
-        if length < 9:
-            continue
-        for at in np.linspace(0, length, round(length / 7) + 2)[1:-1]:
-            spot = a + along * at - out * 0.45
-            mesh.box(spot, along, 2.7, 1.3, gutter - 0.6, gutter + 3.6, PALE)
-            mesh.box(spot + out * 0.6, along, 1.5, 0.2, gutter + 0.5, gutter + 3.1, HOLE)
-            mesh.box(spot + out * 0.64, along, 0.14, 0.2, gutter + 0.5, gutter + 3.1, PALE)
-            pitched(mesh, Frame(spot - out * 3.2, out), 0, 3.95, 1.55, gutter + 3.6, gutter + 6.6, SLATES, PALE)
-            for side in (-1.3, 1.3):
-                lathe(mesh, spot + along * side + out * 0.45, [(0.22, gutter + 3.4), (0.2, gutter + 4.6), (0.03, gutter + 6)], PALE, 4)
 
 
 def theatre(mesh: Mesh, terrain: Terrain, building: Building, block_: Block):
@@ -381,10 +305,10 @@ STADIUM = ("BATIMENT0000000304021997", "BATIMENT0000000304022001")
 
 
 def nothing(mesh: Mesh, terrain: Terrain, building: Building, block_: Block):
-    """Already part of another landmark."""
+    """Already part of another landmark. "covered" ones still have floodlights around them."""
 
 
 SHAPES: dict[str, Callable] = {
-    "cathedral": cathedral, "tower block": tower_block, "rampart": rampart, "palace": palace, "theatre": theatre, "courthouse": courthouse, "museum": museum,
-    "basilica": basilica, "domed church": domed_church, "stadium": stadium, "nothing": nothing,
+    "cathedral": cathedral, "tower block": tower_block, "castle": castle, "theatre": theatre, "courthouse": courthouse, "museum": museum,
+    "basilica": basilica, "domed church": domed_church, "stadium": stadium, "nothing": nothing, "covered": nothing,
 }

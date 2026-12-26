@@ -5,6 +5,7 @@ from collections.abc import Callable
 import numpy as np
 import shapely
 
+import castle
 import passage
 from buildings import OFFICE, TUFFEAU, Block
 from ground import CURB, Terrain
@@ -328,7 +329,30 @@ def spots(special: dict, kind: str) -> list[np.ndarray]:
 def clearings(special: dict) -> shapely.Geometry:
     """Where no tree may stand."""
     circles = [shapely.Point(place[:2]).buffer(radius) for kind, radius in CLEARINGS.items() for place in spots(special, kind)]
-    return shapely.union_all([*circles, passage_holes(special)])
+    return shapely.union_all([*circles, passage_holes(special), castle_yard(special)])
+
+
+def castle_yard(special: dict) -> shapely.Geometry:
+    """Where the castle brings its own bridge, gravel and trees."""
+    return castle.INSIDE if "castle" in special.values() else shapely.Polygon()
+
+
+def laid(special: dict) -> dict[str, shapely.Geometry]:
+    """Squares and yards whose ground the survey does not describe, by kind of cover (see COVERS in ground.py)."""
+    places = {kind: [shapely.Polygon(np.array(outline).reshape(-1, 2)) for outline in outlines] for kind, outlines in special.get("ground", {}).items()}
+    if "castle" in special.values():
+        places.setdefault("path", []).append(castle.YARD)
+    return {kind: shapely.union_all(shapes) for kind, shapes in places.items()}
+
+
+def levels(special: dict) -> list[list[float]]:
+    """Ground to level, as Terrain.flatten takes it."""
+    return [*special.get("level", []), *(castle.LEVEL if "castle" in special.values() else [])]
+
+
+def planted(special: dict) -> np.ndarray:
+    """Trees that landmarks bring along, in the columns of greenery.trees."""
+    return castle.TREES if "castle" in special.values() else np.zeros((0, 5))
 
 
 def passage_holes(special: dict) -> shapely.Geometry:

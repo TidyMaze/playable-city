@@ -123,8 +123,11 @@ def pedestrian(road: dict) -> bool:
 
 
 def surfaces(roads: list[dict], waters: list[dict], lawns: shapely.Geometry, paved: shapely.Geometry,
-             dug: shapely.Geometry = shapely.Polygon()) -> dict[str, shapely.Geometry]:
-    """Non-overlapping areas for a whole cell. What none of them covers is a courtyard. Where it is `dug`, there is no ground at all."""
+             dug: shapely.Geometry = shapely.Polygon(), laid: dict[str, shapely.Geometry] = {}) -> dict[str, shapely.Geometry]:
+    """Non-overlapping areas for a whole cell. What none of them covers is a courtyard. Where it is `dug`, there is no ground at all.
+
+    `laid`: what certain places are covered with, whatever the survey says. Only roads, water and lawns stay as they are there.
+    """
 
     def strips(wanted, wider=0.0):
         lines = [f for f in roads if level(f) == 0 and wanted(f["properties"])]
@@ -149,6 +152,10 @@ def surfaces(roads: list[dict], waters: list[dict], lawns: shapely.Geometry, pav
     grass = without(shapely.set_precision(lawns, 0.01), road, street, walks, water)
     pavement = without(shapely.union_all([strips(drivable, PAVEMENT), paved, walks], grid_size=0.01), road, street, path, water, grass)
     areas = {"road": road, "street": street, "path": path, "water": water, "grass": grass, "pavement": pavement}
+    for kind, place in laid.items():
+        place = without(place, road, water, grass)
+        areas = {other: without(area, place) for other, area in areas.items()}
+        areas[kind] = surfaces_only(shapely.union(areas[kind], place, grid_size=0.01))
     if dug.is_empty:
         return areas
     return {kind: without(area, dug) for kind, area in areas.items()} | {"dug": dug}
