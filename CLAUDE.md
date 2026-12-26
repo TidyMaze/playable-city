@@ -7,5 +7,7 @@
 - Before calling a step done, in `game/`: `npm test`, `npm run build`, `npm run check:browser`, and look at the screenshots.
 - After a pipeline change: `uv run build.py nantes --full` in `pipeline/` (about five minutes, erases and rewrites `game/public/cities/nantes`), then also `npm run views` and `npm run crossing`.
 - Landmarks: `cities/nantes.toml` says where, `pipeline/landmarks.py`, `monuments.py` and `passage.py` say what, `shapes.py` holds the building bricks. Each has a view of its own: `npm run views -- graslin elephant`.
+- The places of the tour are in `cities/nantes.toml` too. After changing them: `uv run build.py nantes --index` (seconds).
+- `npm run deploy` publishes `game/` with its tiles to the `gh-pages` branch. Only when asked to.
 - Pipeline coordinates are Lambert-93 (east, north, height). Game axes: x = east - origin, z = -(north - origin), y = height.
 - Compare Lambert-93 coordinates with absolute tolerances: numpy's relative default is several metres there.

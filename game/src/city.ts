@@ -2,7 +2,16 @@ import * as THREE from 'three';
 import RAPIER from '@dimforge/rapier3d-compat';
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
 import { plainLook, type Look } from './material.ts';
+import type { Place } from './tour.ts';
 import { Grove, readTrees, type Tree } from './trees.ts';
+
+/** Where the car stands at the start. `y` is the ground. */
+export interface Spawn {
+  x: number;
+  y: number;
+  z: number;
+  heading: number;
+}
 
 export interface CityIndex {
   name: string;
@@ -10,12 +19,14 @@ export interface CityIndex {
   tile: number;
   /** Altitude below which there is no ground at all. */
   lowest: number;
-  spawn: { x: number; y: number; z: number; heading: number };
+  spawn: Spawn;
+  /** What there is to reach, in order. */
+  places: Place[];
   /** Tile keys: "column_row", counted east and north from the origin. */
   tiles: string[];
 }
 
-/** Reads a file of the city folder. Injected so tests can read from disk. */
+/** Reads a file of the city folder, unpacked. Injected so tests can read from disk. */
 export type ReadFile = (name: string) => Promise<ArrayBuffer>;
 
 type Street = [name: string, coordinates: number[]];
@@ -31,7 +42,6 @@ interface Tile {
   solid: number;
 }
 
-const VIEW = 1000; // metres: tiles closer than this are shown
 const SOLID = 130; // metres: tiles closer than this can be touched
 const DETAIL = 90; // metres: tiles closer than this have detailed trees
 const KEEP = 200; // extra metres before unloading, so tiles at the limit do not flicker
@@ -40,6 +50,8 @@ const PARALLEL_LOADS = 4;
 /** Streams city tiles around the player. */
 export class City {
   readonly index: CityIndex;
+  /** Metres: tiles closer than this are shown. */
+  view = 1000;
   private readonly world: RAPIER.World;
   private readonly scene: THREE.Scene;
   private readonly read: ReadFile;
@@ -60,7 +72,7 @@ export class City {
   update(focus: THREE.Vector3) {
     const wanted = this.index.tiles
       .map((key) => ({ key, distance: this.distance(key, focus) }))
-      .filter(({ distance }) => distance < VIEW)
+      .filter(({ distance }) => distance < this.view)
       .sort((a, b) => a.distance - b.distance);
 
     for (const { key } of wanted) {
@@ -79,7 +91,7 @@ export class City {
         tile.collider = undefined;
         tile.trunks = [];
       }
-      if (tile.mesh && distance > VIEW + KEEP) {
+      if (tile.mesh && distance > this.view + KEEP) {
         this.scene.remove(tile.mesh);
         if (tile.grove) this.scene.remove(tile.grove.group);
         tile.grove?.dispose();
@@ -131,7 +143,7 @@ export class City {
     this.tiles.set(key, tile);
     this.loading++;
     try {
-      const { scene } = await this.loader.parseAsync(await this.read(`${key}.glb`), '');
+      const { scene } = await this.loader.parseAsync(await this.read(`${key}.glb.gz`), '');
       const mesh = scene.getObjectByProperty('isMesh', true) as THREE.Mesh;
       const [column, row] = key.split('_').map(Number);
       mesh.removeFromParent();

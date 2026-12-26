@@ -51,6 +51,11 @@ export class Walker {
     return Math.hypot(this.velocity.x, this.velocity.z);
   }
 
+  /** Footsteps taken so far. */
+  get steps() {
+    return Math.floor(this.stride / Math.PI);
+  }
+
   step(dt: number, { direction, sprint, jump }: WalkerControls) {
     const target = direction.clone().multiplyScalar(sprint ? SPRINT_SPEED : RUN_SPEED);
     const change = (this.grounded ? 32 : 10) * dt;

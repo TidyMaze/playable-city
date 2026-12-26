@@ -1,7 +1,7 @@
 import * as THREE from 'three';
 import RAPIER from '@dimforge/rapier3d-compat';
 import { Car } from './car.ts';
-import { City, type ReadFile } from './city.ts';
+import { City, type ReadFile, type Spawn } from './city.ts';
 import type { Look } from './material.ts';
 import { TestGround } from './test-ground.ts';
 import { Walker, WALKER_CENTER, WALKER_SHAPE } from './walker.ts';
@@ -10,6 +10,7 @@ export const STEP = 1 / 60;
 const REACH = 3.2; // metres between walker and car centre
 const EXIT_SPEED = 3; // m/s
 const DROWNED = 4; // metres below the lowest ground
+const CAR_HEIGHT = 0.7; // metres from the ground to the car's centre
 const REMEMBER = 1; // seconds between two remembered places
 
 export interface GameInput {
@@ -20,6 +21,8 @@ export interface GameInput {
   use: boolean; // true on the step the key was pressed
   recover: boolean;
 }
+
+export const IDLE: GameInput = { forward: 0, left: 0, jump: false, sprint: false, use: false, recover: false };
 
 interface Place {
   point: THREE.Vector3;
@@ -40,9 +43,9 @@ export class Game {
   private walkerPlaces: Place[] = [];
   private sinceRemembered = 0;
 
-  private constructor(spawn: { x: number; y: number; z: number; heading: number }) {
+  private constructor(spawn: Spawn) {
     this.world.timestep = STEP;
-    this.car = new Car(this.world, this.scene, spawn.x, spawn.y + 0.7, spawn.z, spawn.heading);
+    this.car = new Car(this.world, this.scene, spawn.x, spawn.y + CAR_HEIGHT, spawn.z, spawn.heading);
     this.walker = new Walker(this.world, this.scene, spawn.x, spawn.y, spawn.z, spawn.heading);
   }
 
@@ -54,9 +57,10 @@ export class Game {
     return game;
   }
 
-  static async inCity(read: ReadFile, look?: Look) {
+  /** `spawn`: somewhere else than the usual start. */
+  static async inCity(read: ReadFile, look?: Look, spawn?: Spawn) {
     const index = JSON.parse(new TextDecoder().decode(await read('index.json')));
-    const game = new Game(index.spawn);
+    const game = new Game(spawn ?? index.spawn);
     game.city = new City(index, game.world, game.scene, read, look);
     while (!game.city.isReady(game.focus)) {
       game.city.update(game.focus);
@@ -79,6 +83,16 @@ export class Game {
   /** What the player controls. */
   get focus() {
     return (this.driving ? this.car : this.walker).pose.position;
+  }
+
+  /** Last street where the car stood on its wheels. */
+  get parking(): Spawn {
+    const { point, heading } = this.carPlaces.at(-1)!;
+    return { x: point.x, y: point.y - CAR_HEIGHT, z: point.z, heading };
+  }
+
+  get overturned() {
+    return this.driving && new THREE.Vector3(0, 1, 0).applyQuaternion(this.car.pose.rotation).y < 0.5;
   }
 
   get canEnter() {

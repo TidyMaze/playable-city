@@ -11,8 +11,9 @@ const OUTPUT = resolve('browser-check');
 /**
  * Opens the running game, waits until it is playable, runs the session, always closes Chrome.
  * `uncapped` shows what the machine could do. Frames then pile up on the graphics card, which stalls when another program uses it.
+ * `menu`: stay on the start screen.
  */
-export async function play(session: (page: Page) => Promise<void>, { query = '', uncapped = true } = {}) {
+export async function play(session: (page: Page) => Promise<void>, { query = '', uncapped = true, menu = false } = {}) {
   await mkdir(OUTPUT, { recursive: true });
   const profile = await mkdtemp(join(tmpdir(), 'playable-city-'));
   const chrome = spawn(CHROME, [
@@ -33,6 +34,7 @@ export async function play(session: (page: Page) => Promise<void>, { query = '',
     await new Promise((done) => socket.addEventListener('open', done));
     const page = new Page(socket);
     await page.open(`http://localhost:5173/${query}`);
+    if (!menu) await page.press('play');
     await session(page);
     page.report();
     await page.send('Browser.close').catch(() => {});
@@ -109,6 +111,13 @@ export class Page {
     for (const code of codes) await this.key('keyDown', code);
     await sleep(ms);
     for (const code of codes) await this.key('keyUp', code);
+  }
+
+  /** Click an element, for real: sound needs a genuine gesture. */
+  async press(id: string) {
+    const [x, y] = await this.evaluate(`(({ x, y, width, height }) => [x + width / 2, y + height / 2])(document.getElementById('${id}').getBoundingClientRect())`);
+    for (const type of ['mousePressed', 'mouseReleased']) await this.send('Input.dispatchMouseEvent', { type, x, y, button: 'left', clickCount: 1 });
+    await sleep(200);
   }
 
   async shot(name: string) {

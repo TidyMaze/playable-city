@@ -9,6 +9,84 @@ spawn = [355800, 6689640] # the nearest open road is used
 # Optional: the city's tree inventory, on an Opendatasoft portal. Other trees are found from the air.
 trees = "https://data.nantesmetropole.fr/api/explore/v2.1/catalog/datasets/244400404_patrimoine-arbore-nantes-metropole"
 
+# The tour: places to reach, in this order, then round again. foot = true: the car does not count.
+[[places]]
+name = "Cathedral"
+at = [355768, 6689697]
+about = "Begun in 1434, finished in 1891: 457 years of work."
+
+[[places]]
+name = "Musée d'arts"
+at = [356071, 6689784]
+about = "The city's art museum, in its own palace since 1900."
+
+[[places]]
+name = "LU tower"
+at = [356088, 6689364]
+about = "It marked a biscuit factory. Since 2000, an arts centre: Le Lieu Unique."
+
+[[places]]
+name = "Château des ducs"
+at = [355806, 6689400]
+about = "Rebuilt from 1466 by Duke François II, both palace and fortress."
+
+[[places]]
+name = "Tour Bretagne"
+at = [355262, 6689655]
+about = "144 metres, opened in 1976, and never quite forgiven."
+
+[[places]]
+name = "Place Royale"
+at = [355172, 6689294]
+about = "On the fountain, bronze figures stand for the Loire and the rivers that join it."
+
+[[places]]
+name = "Passage Pommeraye"
+at = [355090, 6689204.7]
+foot = true
+about = "A shopping arcade on a staircase, since 1843. It ruined the man who built it."
+
+[[places]]
+name = "Théâtre Graslin"
+at = [354890, 6689178]
+about = "Opened in 1788. Eight columns, and the Muses above them."
+
+[[places]]
+name = "Notre-Dame-de-Bon-Port"
+at = [354392, 6688855]
+about = "Finished in 1858. Its dome follows the one of Les Invalides in Paris."
+
+[[places]]
+name = "Maillé-Brézé"
+at = [354165, 6688552]
+about = "A navy destroyer, retired in 1988 and open to visitors since."
+
+[[places]]
+name = "Memorial to the abolition of slavery"
+at = [354668, 6688772]
+foot = true
+about = "1,710 glass plaques in the ground name the slave ships that left Nantes."
+
+[[places]]
+name = "Courthouse"
+at = [354872, 6688652]
+about = "By Jean Nouvel. Black, square, and open to the Loire."
+
+[[places]]
+name = "Grand Éléphant"
+at = [354538, 6688418]
+about = "12 metres high, made of wood and steel, and it walks."
+
+[[places]]
+name = "Yellow Titan crane"
+at = [354246, 6688314]
+about = "It lifted parts of ships until the shipyards closed."
+
+[[places]]
+name = "Buren's rings"
+at = [353962, 6687895]
+about = "18 rings along the quay. At night, they glow."
+
 # Special shapes from pipeline/landmarks.py, by IGN building identifier.
 [landmarks]
 BATIMENT0000000302931846 = "cathedral"

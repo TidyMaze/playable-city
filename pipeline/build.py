@@ -1,6 +1,7 @@
-"""Generate the tiles of a city.  Usage: uv run build.py nantes [--full]"""
+"""Generate the tiles of a city.  Usage: uv run build.py nantes [--full | --index]"""
 
 import argparse
+import gzip
 import json
 import os
 import re
@@ -86,8 +87,8 @@ def build_cell(x: int, y: int, wanted: list[tuple[int, int]], origin: tuple[int,
             if name and line.intersects(box):
                 points = shapely.get_coordinates(shapely.simplify(line, 0.5))
                 names.append([name, np.round((points - origin) * [1, -1], 1).ravel().tolist()])
-        data = mesh.glb(corner, {"streets": names, "trees": np.round(rows).astype(int).ravel().tolist()})
-        (output / f"{(corner[0] - origin[0]) // TILE}_{(corner[1] - origin[1]) // TILE}.glb").write_bytes(data)
+        data = gzip.compress(mesh.glb(corner, {"streets": names, "trees": np.round(rows).astype(int).ravel().tolist()}), 9, mtime=0)
+        (output / f"{(corner[0] - origin[0]) // TILE}_{(corner[1] - origin[1]) // TILE}.glb.gz").write_bytes(data)
         count["tiles"] += 1
         count["trees"] += len(planted)
         count["buildings"] += len(by_tile.get(corner, []))
@@ -112,13 +113,33 @@ def find_spawn(point: list[int], origin: tuple[int, int]) -> dict:
             "heading": round(float(np.arctan2(-east, north)), 3)}
 
 
+def find_places(places: list[dict], origin: tuple[int, int]) -> list[dict]:
+    """The places of the tour in game coordinates, with the altitude of the ground."""
+    found = []
+    for place in places:
+        east, north = place["at"]
+        x, y = (int(v // CELL * CELL) for v in (east, north))
+        height = Terrain(fetch.terrain(x, y), x, y, []).height(np.array([east, north]))
+        found.append({"name": place["name"], "about": place["about"], "foot": place.get("foot", False),
+                      "x": round(east - origin[0], 1), "y": round(float(height), 1), "z": round(origin[1] - north, 1)})
+    return found
+
+
 def main():
     parser = argparse.ArgumentParser()
     parser.add_argument("city")
     parser.add_argument("--full", action="store_true", help="whole municipality instead of the pilot area")
+    parser.add_argument("--index", action="store_true", help="only the start and the places, on the tiles already there")
     options = parser.parse_args()
     config = tomllib.loads((ROOT / "cities" / f"{options.city}.toml").read_text(encoding="utf-8"))
     origin = tuple(config["origin"])
+
+    output = ROOT / "game" / "public" / "cities" / options.city
+    chosen = {"spawn": find_spawn(config["spawn"], origin), "places": find_places(config["places"], origin)}
+    if options.index:
+        index = json.loads((output / "index.json").read_text(encoding="utf-8"))
+        (output / "index.json").write_text(json.dumps(index | chosen), encoding="utf-8")
+        return
 
     if options.full:
         area = shapely.force_2d(shapely.geometry.shape(fetch.municipality(config["municipality"])))
@@ -132,7 +153,6 @@ def main():
             if area.intersection(shapely.box(x, y, x + TILE, y + TILE)).area > 1:
                 cells.setdefault((x // CELL * CELL, y // CELL * CELL), []).append((x, y))
 
-    output = ROOT / "game" / "public" / "cities" / options.city
     shutil.rmtree(output, ignore_errors=True)
     output.mkdir(parents=True)
     start = time.time()
@@ -149,9 +169,9 @@ def main():
             for key, value in count.items():
                 total[key] = total.get(key, 0) + value
 
-    names = sorted(path.stem for path in output.glob("*.glb"))
+    names = sorted(path.name.removesuffix(".glb.gz") for path in output.glob("*.glb.gz"))
     index = {"name": config["name"], "tile": TILE, "lowest": round(min(lowest for _, lowest in results), 1),
-             "spawn": find_spawn(config["spawn"], origin), "tiles": names}
+             **chosen, "tiles": names}
     (output / "index.json").write_text(json.dumps(index), encoding="utf-8")
     print(f"{config['name']}: {total['tiles']} tiles, {total['buildings']} buildings, {total['trees']} trees, {total['triangles']:,} triangles, "
           f"{total['bytes'] / 1e6:.1f} MB in {time.time() - start:.0f} s, {fetched:.0f} s of it downloading")

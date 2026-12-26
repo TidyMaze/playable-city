@@ -1,6 +1,6 @@
 # Playable City: Nantes first
 
-Project plan, 26 December 2026. Approved. Current phase: 2 built, waiting for the owner to judge the look.
+Project plan, 26 December 2026. Approved. Current phase: 3.
 
 ## 1. Scope
 
@@ -124,8 +124,8 @@ Phase 1 measurements meet all three, before textures and trees (see the log).
 
 1. Claude builds the step.
 2. Claude checks it: simulation tests, then a scripted session in Chrome (screenshots, frame time, errors).
-3. the owner plays for five minutes, with three precise questions at most.
-4. the owner decides: continue, fix, cut.
+3. The owner plays for five minutes, with three precise questions at most.
+4. The owner decides: continue, fix, cut.
 5. Git commit, next step.
 
 **KISS rule**: a new idea goes on the "after phase 5" list unless it replaces something.

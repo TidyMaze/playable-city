@@ -31,6 +31,8 @@ export class Car {
   private readonly vehicle: RAPIER.DynamicRayCastVehicleController;
   private readonly wheels: THREE.Object3D[] = [];
   private steering = 0;
+  /** Pedal position of the last step. */
+  throttle = 0;
 
   constructor(world: RAPIER.World, scene: THREE.Scene, x: number, y: number, z: number, heading: number) {
     const rotation = new THREE.Quaternion().setFromAxisAngle(UP, heading);
@@ -74,10 +76,18 @@ export class Car {
     return forward.dot(this.body.linvel() as THREE.Vector3);
   }
 
+  /** Sideways speed of the tyres on the ground, in m/s. */
+  get slide() {
+    if (!this.wheels.some((_, i) => this.vehicle.wheelIsInContact(i))) return 0;
+    const side = new THREE.Vector3(1, 0, 0).applyQuaternion(this.body.rotation() as THREE.Quaternion);
+    return Math.abs(side.dot(this.body.linvel() as THREE.Vector3));
+  }
+
   /** Call before each world step. Without controls the car is parked. */
   step(dt: number, controls?: CarControls) {
     const speed = this.speed;
     const { throttle, steer, handbrake } = controls ?? { throttle: 0, steer: 0, handbrake: false };
+    this.throttle = throttle;
 
     // Full lock when slow; when fast, only slightly more than the tyres can hold.
     const limit = Math.min(MAX_STEER, Math.atan((WHEELBASE * GRIP * 9.81 * 1.1) / Math.max(speed * speed, 1)));

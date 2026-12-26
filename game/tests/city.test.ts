@@ -2,14 +2,18 @@ import assert from 'node:assert/strict';
 import { existsSync } from 'node:fs';
 import { readFile } from 'node:fs/promises';
 import { before, test } from 'node:test';
+import { gunzipSync } from 'node:zlib';
 import * as THREE from 'three';
 import RAPIER from '@dimforge/rapier3d-compat';
-import { Game, STEP, type GameInput } from '../src/game.ts';
+import { Game, IDLE, STEP } from '../src/game.ts';
+import { Tour } from '../src/tour.ts';
 
 const FOLDER = new URL('../public/cities/nantes/', import.meta.url);
 const skip = existsSync(FOLDER) ? false : 'tiles not generated';
-const IDLE: GameInput = { forward: 0, left: 0, jump: false, sprint: false, use: false, recover: false };
-const read = async (name: string) => new Uint8Array(await readFile(new URL(name, FOLDER))).buffer;
+const read = async (name: string) => {
+  const data = await readFile(new URL(name, FOLDER));
+  return new Uint8Array(name.endsWith('.gz') ? gunzipSync(data) : data).buffer;
+};
 
 before(() => RAPIER.init());
 
@@ -122,7 +126,7 @@ async function driveFrom(x: number, z: number, heading: number) {
   return game;
 }
 
-const full = skip || !existsSync(new URL('-4_-4.glb', FOLDER)) ? 'whole city not generated' : false;
+const full = skip || !existsSync(new URL('-4_-4.glb.gz', FOLDER)) ? 'whole city not generated' : false;
 
 // Lambert-93 ends of the bridge deck, and a point on the road before and after it.
 const BRIDGES: Record<string, [number, number][]> = {
@@ -166,8 +170,12 @@ for (const [way, [from, to]] of Object.entries({ down: PASSAGE, up: PASSAGE.toRe
     game.step(IDLE, 0);
     const first = game.walker.pose.position.y;
     const left = () => Math.hypot(to[0] - game.walker.pose.position.x, to[1] - game.walker.pose.position.z);
+    const { places } = game.city!.index;
+    const tour = new Tour(places, { next: places.findIndex(({ name }) => name === 'Passage Pommeraye'), round: 0, best: {} });
+    let reached = false;
     let i = 0;
     for (; i < 45 / STEP && left() > 1; i++) {
+      reached ||= tour.step(STEP, game.focus, game.driving) !== undefined;
       const { x, z } = game.walker.pose.position;
       game.step({ ...IDLE, forward: 1 }, Math.atan2(x - to[0], z - to[1]));
       if (i % 10 === 0) await new Promise((done) => setTimeout(done));
@@ -176,6 +184,7 @@ for (const [way, [from, to]] of Object.entries({ down: PASSAGE, up: PASSAGE.toRe
     t.diagnostic(`${(i * STEP).toFixed(0)} s, ${climbed.toFixed(1)} m of height`);
     assert.ok(left() <= 1, `stuck ${left().toFixed(0)} m from the other street`);
     assert.ok(Math.abs(climbed) > 6);
+    assert.ok(reached, 'went through the beacon');
   });
 }
 

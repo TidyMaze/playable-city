@@ -2,9 +2,28 @@
 import { setTimeout as sleep } from 'node:timers/promises';
 import { play } from './chrome.ts';
 
+/** Put the walker down beside a place, as if he had come on foot. */
+const goTo = (distance: number) => `(async () => {
+  const { x, y, z } = tour.place;
+  const body = game.walker.body;
+  body.setTranslation({ x: x + ${distance}, y: y + 4, z }, true);
+  game.walker.pose.reset(body);
+  while (!game.city.isReady(game.focus)) await new Promise((done) => setTimeout(done, 30));
+  const down = { origin: { x: x + ${distance}, y: y + 60, z }, dir: { x: 0, y: -1, z: 0 } };
+  const hit = game.world.castRay(down, 200, true, undefined, undefined, undefined, body);
+  body.setTranslation({ x: x + ${distance}, y: y + 61 - hit.timeOfImpact, z }, true);
+  game.walker.pose.reset(body);
+})()`;
+
 await play(async (page) => {
+  await page.expect('the menu says how to play', 'document.getElementById("menu").innerText.includes("golden light")');
+  await page.shot('0-menu');
+  await page.press('play');
+  await page.expect('the menu is gone', 'document.getElementById("menu").hidden');
+  await sleep(300);
   await page.shot('1-on-foot');
   await page.expect('prompt offers the car', 'document.getElementById("prompt").textContent.includes("get in")');
+  await page.expect('the first place is named', 'document.getElementById("goal").textContent.includes(tour.place.name)');
   await page.hold(['KeyE'], 80);
   await page.expect('driver is inside', 'game.driving');
 
@@ -19,7 +38,21 @@ await play(async (page) => {
   await page.hold(['KeyE'], 80);
   await sleep(400);
   await page.expect('driver got out', '!game.driving');
-  await page.shot('3-back-on-foot');
   console.log(`frame time at 1080p: ${await page.frameTimes()}`);
   console.log(await page.evaluate(`JSON.stringify({ ...renderer.info.render, ...game.city?.stats })`));
-});
+
+  await page.evaluate('window.first_ = tour.progress.next; 0');
+  await page.evaluate(goTo(40));
+  await sleep(600);
+  await page.shot('3-beacon');
+  await page.evaluate(goTo(2));
+  await sleep(700);
+  await page.expect('arriving moves on to the next place', 'tour.progress.next === first_ + 1');
+  await page.expect('the card names the place', 'document.getElementById("card").innerText.includes(game.city.index.places[first_].name)');
+  await page.shot('4-arrival');
+  await page.expect('progress is kept', 'JSON.parse(localStorage.getItem("nantes")).progress.next === first_ + 1');
+  await page.evaluate('location.reload()');
+  await sleep(500);
+  await page.until('typeof game === "object" && !document.getElementById("play").disabled', 20000);
+  await page.expect('the menu offers to continue', 'document.getElementById("play").textContent.startsWith("Continue")');
+}, { menu: true });
