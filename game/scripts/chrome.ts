@@ -8,13 +8,16 @@ import { setTimeout as sleep } from 'node:timers/promises';
 const CHROME = process.env.CHROME ?? 'C:/Program Files/Google/Chrome/Application/chrome.exe';
 const OUTPUT = resolve('browser-check');
 
-/** Opens the running game, waits until it is playable, runs the session, always closes Chrome. */
-export async function play(session: (page: Page) => Promise<void>, query = '') {
+/**
+ * Opens the running game, waits until it is playable, runs the session, always closes Chrome.
+ * `uncapped` shows what the machine could do. Frames then pile up on the graphics card, which stalls when another program uses it.
+ */
+export async function play(session: (page: Page) => Promise<void>, { query = '', uncapped = true } = {}) {
   await mkdir(OUTPUT, { recursive: true });
   const profile = await mkdtemp(join(tmpdir(), 'playable-city-'));
   const chrome = spawn(CHROME, [
     '--headless=new', '--remote-debugging-port=0', `--user-data-dir=${profile}`, '--window-size=1920,1080',
-    '--no-first-run', '--disable-gpu-vsync', '--disable-frame-rate-limit', 'about:blank',
+    '--no-first-run', ...(uncapped ? ['--disable-gpu-vsync', '--disable-frame-rate-limit'] : []), 'about:blank',
   ]);
   try {
     const endpoint = await new Promise<string>((done, fail) => {
@@ -128,7 +131,7 @@ export class Page {
   async frameTimes() {
     const times: number[] = (await this.evaluate('frames_')).sort((a: number, b: number) => a - b);
     const at = (ratio: number) => times[Math.floor((times.length - 1) * ratio)].toFixed(1);
-    return `median ${at(0.5)} ms, 99% ${at(0.99)} ms, worst ${at(1)} ms (${times.length} frames, no frame cap)`;
+    return `median ${at(0.5)} ms, 99% ${at(0.99)} ms, worst ${at(1)} ms (${times.length} frames)`;
   }
 
   report() {

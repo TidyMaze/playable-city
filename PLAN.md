@@ -1,6 +1,6 @@
 # Playable City: Nantes first
 
-Project plan, 26 December 2026. Approved. Current phase: 1 built, waiting for the owner to play it.
+Project plan, 26 December 2026. Approved. Current phase: 2 built, waiting for the owner to judge the look.
 
 ## 1. Scope
 
@@ -37,7 +37,9 @@ No failure state, no complex menus.
 | Roads | IGN BD TOPO | About 55,000 segments in the same rectangle, with width, lanes, direction |
 | Terrain | IGN LiDAR HD terrain model | Tested on 1 km² of the centre: 100% coverage |
 | Water, vegetation | IGN BD TOPO | Areas available |
-| Trees | Nantes Métropole tree inventory | 124,583 trees across the metropolitan area: position, species, height range, crown |
+| Trees and lawns everywhere | IGN height survey (LiDAR HD) and infrared aerial photos | National: finds trees no inventory lists, private gardens included |
+| Roof material | IGN aerial photos | Slate, tiles, zinc or gravel, from the colour of each roof |
+| Public trees | Nantes Métropole tree inventory | 124,583 trees across the metropolitan area: position, species, height range, crown |
 | Game places | IGN BD TOPO | 1,652 named places in the rectangle, 89 in the pilot area |
 
 **Licence**: Licence Ouverte for all of these. Free to use; sources must be credited.
@@ -54,20 +56,22 @@ Two programs that share files. No server.
 playable-city/
   cities/nantes.toml      municipality code, pilot area, chosen places
   pipeline/               Python (uv): public data to tiles
-  models/                 landmarks, car, character (.glb)
+  models/                 scripts that make the textures (Blender, Python)
   game/                   TypeScript, Vite, Three.js, Rapier
-    public/cities/nantes/ generated tiles + places.json
+    public/textures/      ground, walls, roofs, facades, leaves, sky
+    public/cities/nantes/ generated tiles + index.json
 ```
 
 | Choice | Reason |
 |---|---|
-| Our own 250 m tiles, one merged mesh per material | Few draw calls, simple loading. 1,188 tiles for the municipality |
+| Our own 250 m tiles, one merged mesh each | Few draw calls, simple loading. 1,188 tiles for the municipality |
+| One material for the whole city | Every vertex says which texture and facade style it wears; the shader picks windows, doors and shops |
 | `WebGLRenderer`, not `WebGPURenderer` | One published test (r183, 4,000 objects) measured 4.5 ms against 9.7 ms of CPU per frame. Single report, no fix announced in the thread. Measure again only if needed |
 | Rapier for physics | Three.js ships official car and character examples |
 | Collisions loaded only around the player | Constant memory and cost whatever the city size |
 | Coordinates shifted to a local origin | National coordinates are too large for GPU precision; everything would shake |
 | Simulation separate from display | Driving and walking are tested without a browser |
-| Scripted Blender, landmarks only | Everything else is generated |
+| Scripted Blender, facade parts only | Landmarks are short Python functions in the pipeline: same format, same material, no extra files |
 | No React, entity framework or database | Not needed at this size |
 
 **Buildings**: footprint extruded to the bottom of the roof; pitched roof up to the ridge when the footprint is simple, flat roof otherwise. Facade picked from a small atlas by use, material and number of floors.
@@ -134,7 +138,7 @@ Phase 1 measurements meet all three, before textures and trees (see the log).
 | Wrong roofs on complex buildings | Flat roof by default; large buildings fixed by hand |
 | Bridges, quays, tunnels sitting badly on the terrain | One manual corrections file per city |
 | Whole city too heavy | Measured in phase 1, before the visual work |
-| Recent protected works (Grand Éléphant) | Original evocation, not a copy |
+| Recent protected works (Grand Éléphant, Buren's rings, the memorial, recent buildings) | Simplified evocations, not copies. Check the rules again before phase 5 publishes anything |
 
 ## 9. Phase log
 
@@ -158,6 +162,42 @@ Found on the way:
 
 Known gaps, for phase 4: tunnels are missing (700 m of road), 3.7 km of the 1,660 km of roads run through buildings (covered passages), churches are plain blocks until the landmarks are modelled, roads have no separate tramway.
 
+**Phase 2** (26 December 2026). Facades, roofs, paving, trees, water, light, and twenty landmarks.
+
+| Measure (1080p, RX 9060 XT) | Result |
+|---|---|
+| City | 1,188 tiles, 80,731 buildings (5,558 sheds under 6 m² left out), 192,728 trees, 19.1 million triangles, generated in about five minutes |
+| Size | 751 MB raw, about 231 MB with gzip |
+| First download | 68 tiles and the textures: about 27 MB with gzip |
+| Crossing the centre and the Loire at 144 km/h, at the display's 144 Hz | median frame 6.7 ms, 99% under 7.5 ms, worst 33.7 ms, none above 50 ms |
+| Loaded at most at once | 82 tiles shown, 8 solid, 223 draw calls, 1.34 million triangles |
+
+`npm run crossing` now runs at the display's own rate. Without a cap, frames pile up on the graphics card and stall for 50 ms or more whenever another program computes on it (seen with a training job running).
+
+Found on the way:
+- On sloping streets, floors were counted from the average ground of the building, so shops floated or sank. Each wall now counts from the ground in front of it.
+- Lanes surveyed side by side on a bridge became separate decks with walls in between. They are now joined, with open railings.
+- The tree inventory holds crowns up to 130 m wide. They are capped by the height of the tree.
+
+Known gaps: large yards and sports fields are bare concrete; leaves close to the camera look pale; no tramway.
+
+The twenty landmarks, in `pipeline/landmarks.py` (surveyed buildings given a better shape), `pipeline/monuments.py` (free-standing) and `pipeline/passage.py`:
+
+| Landmark | What it rests on |
+|---|---|
+| Château des ducs, cathedral, Tour Bretagne, Théâtre Graslin, courthouse, Musée d'arts, Saint-Nicolas, Notre-Dame-de-Bon-Port | Footprint and altitudes from IGN |
+| Place Royale fountain, memorial to the abolition of slavery | Position from aerial photos, shape simplified |
+| Passage Pommeraye | Walkable from rue Santeuil to rue de la Fosse. Both street levels come from the ground survey, the rest is an interpretation |
+| LU tower | Position from aerial photos. Height (about 40 m) is an estimate |
+| Grand Éléphant, carousel | Published sizes: 12 m high, 21 m long; 25 m high, 22 m across |
+| Yellow and grey Titan cranes | Position and jib direction from aerial photos. 43 m published for the yellow one, assumed for the grey one |
+| Buren's 18 rings | Position from aerial photos. The 4 m diameter is an estimate |
+| Maillé-Brézé | Bow and stern from aerial photos, superstructure simplified |
+| Pont Éric-Tabarly | Published: 57 m mast, two unequal spans. Lanes from IGN |
+| Stade de la Beaujoire | Roof heights from the air every 30 degrees |
+
+Not modelled: the underground part of the memorial, the inside of the Lieu Unique and of the Nefs.
+
 ## Sources
 
 - [BD TOPO](https://www.data.gouv.fr/datasets/bd-topo-r) and [LiDAR HD terrain model](https://www.data.gouv.fr/datasets/mnt-lidar-hd), IGN
@@ -165,3 +205,4 @@ Known gaps, for phase 4: tunnels are missing (700 m of road), 3.7 km of the 1,66
 - [WebGL / WebGPU comparison](https://discourse.threejs.org/t/webgpurenderer-2x-slower-cpu-and-5-10x-slower-first-frame-than-webglrenderer-on-many-mesh-scenes-r183-same-on-both-backends/91904), Three.js forum
 - [Three.js examples](https://threejs.org/examples/), including `physics_rapier_vehicle_controller` and `physics_rapier_character_controller`
 - [Hosting limits](https://developers.cloudflare.com/workers/platform/limits/), Cloudflare
+- Landmark sizes: [elephant](https://francetravelplanner.com/go/loire/nantes/see/grand_elephant.html), [carousel](https://blooloop.com/technology/in-depth/les-machines-de-lile-la-machine/), [yellow crane](https://www.lebonbon.fr/nantes/news/grue-jaune-nantes-restauree-avant-monument-historique/), [Pont Éric-Tabarly](https://structurae.net/fr/ouvrages/pont-eric-tabarly), [courthouse](https://pop.culture.gouv.fr/notice/merimee/ACR0002071), [rings](https://www.levoyageanantes.fr/en/artworks/les-anneaux/), [Passage Pommeraye](https://en.wikipedia.org/wiki/Passage_Pommeraye)

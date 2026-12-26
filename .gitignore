@@ -5,3 +5,4 @@ __pycache__/
 pipeline/cache/
 browser-check/
 game/public/cities/
+models/cache/

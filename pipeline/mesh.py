@@ -1,11 +1,41 @@
-"""Triangle collection and a minimal GLB writer: one mesh, vertex colours, custom data in the scene extras."""
+"""Triangle collection and a minimal GLB writer: one mesh, custom vertex data, custom data in the scene extras.
+
+Besides position, normal and colour, every vertex carries
+- _SURFACE: texture layer, facade style, number of floors, a random number per building
+- _BAYS: horizontal position counted in bays, vertical position counted in floors, in 1/128
+"""
 
 import json
 import struct
+from typing import NamedTuple
 
 import mapbox_earcut
 import numpy as np
 import shapely
+
+
+UNIT = 64  # positions are stored as whole 1/64 m, the same lattice for every tile so borders match
+
+# Texture layers, in the order of models/pack.py.
+ASPHALT, SLABS, SETTS, GRAVEL, GRASS, ASHLAR, PLASTER, RUBBLE, SLATE, TILES, CONCRETE, ROOFING = range(12)
+
+
+class Surface(NamedTuple):
+    layer: int
+    tint: np.ndarray
+
+
+class Facade(NamedTuple):
+    style: int
+    floors: int
+    seed: int
+
+
+NO_FACADE = Facade(0, 0, 0)
+
+
+def surface(layer: int, hex_value: int) -> Surface:
+    return Surface(layer, colour(hex_value))
 
 
 def colour(hex_value: int) -> np.ndarray:
@@ -39,33 +69,53 @@ class Mesh:
         self.points: list[np.ndarray] = []
         self.normals: list[np.ndarray] = []
         self.colours: list[np.ndarray] = []
+        self.surfaces: list[np.ndarray] = []
+        self.bays: list[np.ndarray] = []
         self.solid: list[bool] = []
 
-    def add(self, points: np.ndarray, tint: np.ndarray, normals: np.ndarray | None = None, solid=True):
+    def add(self, points: np.ndarray, cover: Surface, normals: np.ndarray | None = None, solid=True,
+            bays: np.ndarray | None = None, facade: Facade = NO_FACADE):
         """Add (n, 3, 3) triangles. Flat normals are computed unless given."""
         if len(points) == 0:
             return
+        if bays is None:
+            bays = np.zeros((len(points), 3, 2))
         if normals is None:
             flat = np.cross(points[:, 1] - points[:, 0], points[:, 2] - points[:, 0])
             length = np.linalg.norm(flat, axis=1)
-            points, flat, length = points[length > 1e-9], flat[length > 1e-9], length[length > 1e-9]
+            keep = length > 1e-9
+            points, bays, flat, length = points[keep], bays[keep], flat[keep], length[keep]
             normals = np.repeat((flat / length[:, None])[:, None], 3, axis=1)
         self.points.append(points.reshape(-1, 3))
         self.normals.append(normals.reshape(-1, 3))
-        self.colours.append(np.broadcast_to(tint, (points.shape[0] * 3, 4)))
+        self.colours.append(np.broadcast_to(cover.tint, (points.shape[0] * 3, 4)))
+        self.surfaces.append(np.broadcast_to(np.array([cover.layer, *facade], np.uint8), (points.shape[0] * 3, 4)))
+        self.bays.append(bays.reshape(-1, 2))
         self.solid.append(solid)
 
-    def quads(self, a, b, c, d, tint, normals=None):
-        """Add (n, 3) corner arrays, counter-clockwise seen from the visible side."""
-        self.add(np.concatenate([np.stack([a, b, c], 1), np.stack([a, c, d], 1)]), tint, normals)
+    def quads(self, a, b, c, d, cover: Surface, normals=None, bays=None, facade: Facade = NO_FACADE):
+        """Add (n, 3) corner arrays, counter-clockwise seen from the visible side. `bays`: the same four corners, (n, 2) each."""
+        split = lambda a, b, c, d: np.concatenate([np.stack([a, b, c], 1), np.stack([a, c, d], 1)])
+        self.add(split(a, b, c, d), cover, normals, bays=None if bays is None else split(*bays), facade=facade)
+
+    def box(self, centre, along, length: float, thickness: float, bottom: float, top: float, cover: Surface):
+        """An upright box, `along` being the unit vector of its length. No underside."""
+        across = np.array([-along[1], along[0]])
+        ring = [centre + along * length / 2 * i + across * thickness / 2 * j for i, j in ((-1, -1), (1, -1), (1, 1), (-1, 1))]
+        low, high = (np.array([[*p, z] for p in ring]) for z in (bottom, top))
+        after = [1, 2, 3, 0]
+        self.quads(low, low[after], high[after], high, cover)
+        self.quads(*(high[i:i + 1] for i in range(4)), cover)
 
     def glb(self, origin: tuple[float, float], extras: dict) -> bytes:
         order = sorted(range(len(self.points)), key=lambda i: not self.solid[i])  # solid triangles first
         points = np.concatenate([self.points[i] for i in order]) - [origin[0], origin[1], 0]
         normals = np.concatenate([self.normals[i] for i in order])
         extras = extras | {"solid": sum(len(part) for part, solid in zip(self.points, self.solid) if solid)}
-        vertex = np.zeros(len(points), dtype=[("position", "<f4", 3), ("normal", "i1", 4), ("colour", "u1", 4)])
-        vertex["position"] = np.round(points[:, [0, 2, 1]] * [1, 1, -1], 3)
+        vertex = np.zeros(len(points), dtype=[("position", "<i2", 4), ("normal", "i1", 4), ("colour", "u1", 4), ("surface", "u1", 4), ("bays", "<i2", 2)])
+        vertex["position"][:, :3] = np.clip(np.round(points[:, [0, 2, 1]] * [UNIT, UNIT, -UNIT]), -32767, 32767)
+        vertex["surface"] = np.concatenate([self.surfaces[i] for i in order])
+        vertex["bays"] = np.clip(np.round(np.concatenate([self.bays[i] for i in order]) * 128), -32767, 32767)
         vertex["normal"][:, :3] = np.round(normals[:, [0, 2, 1]] * [1, 1, -1] * 127)
         vertex["colour"] = np.concatenate([self.colours[i] for i in order])
         unique, index = np.unique(vertex.view(np.dtype((np.void, vertex.itemsize))), return_inverse=True)
@@ -80,13 +130,15 @@ class Mesh:
             "extensionsRequired": ["KHR_mesh_quantization"],
             "scene": 0,
             "scenes": [{"nodes": [0], "extras": extras}],
-            "nodes": [{"mesh": 0}],
-            "meshes": [{"primitives": [{"attributes": {"POSITION": 0, "NORMAL": 1, "COLOR_0": 2}, "indices": 3}]}],
+            "nodes": [{"mesh": 0, "scale": [1 / UNIT] * 3}],
+            "meshes": [{"primitives": [{"attributes": {"POSITION": 0, "NORMAL": 1, "COLOR_0": 2, "_SURFACE": 3, "_BAYS": 4}, "indices": 5}]}],
             "accessors": [
-                accessor | {"componentType": 5126, "type": "VEC3",
-                            "min": vertex["position"].min(0).tolist(), "max": vertex["position"].max(0).tolist()},
-                accessor | {"componentType": 5120, "type": "VEC3", "byteOffset": 12, "normalized": True},
-                accessor | {"componentType": 5121, "type": "VEC4", "byteOffset": 16, "normalized": True},
+                accessor | {"componentType": 5122, "type": "VEC3",
+                            "min": vertex["position"][:, :3].min(0).tolist(), "max": vertex["position"][:, :3].max(0).tolist()},
+                accessor | {"componentType": 5120, "type": "VEC3", "byteOffset": 8, "normalized": True},
+                accessor | {"componentType": 5121, "type": "VEC4", "byteOffset": 12, "normalized": True},
+                accessor | {"componentType": 5121, "type": "VEC4", "byteOffset": 16},
+                accessor | {"componentType": 5122, "type": "VEC2", "byteOffset": 20},
                 {"bufferView": 1, "componentType": 5125, "type": "SCALAR", "count": len(index)},
             ],
             "bufferViews": [

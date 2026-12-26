@@ -2,6 +2,7 @@ import * as THREE from 'three';
 import RAPIER from '@dimforge/rapier3d-compat';
 import { Car } from './car.ts';
 import { City, type ReadFile } from './city.ts';
+import type { Look } from './material.ts';
 import { TestGround } from './test-ground.ts';
 import { Walker, WALKER_CENTER, WALKER_SHAPE } from './walker.ts';
 
@@ -53,10 +54,10 @@ export class Game {
     return game;
   }
 
-  static async inCity(read: ReadFile) {
+  static async inCity(read: ReadFile, look?: Look) {
     const index = JSON.parse(new TextDecoder().decode(await read('index.json')));
     const game = new Game(index.spawn);
-    game.city = new City(index, game.world, game.scene, read);
+    game.city = new City(index, game.world, game.scene, read, look);
     while (!game.city.isReady(game.focus)) {
       game.city.update(game.focus);
       await new Promise((done) => setTimeout(done));

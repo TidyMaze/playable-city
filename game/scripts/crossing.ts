@@ -34,4 +34,4 @@ await play(async (page) => {
   console.log(`most at once: ${await page.evaluate('JSON.stringify(most)')} (late = frames with no solid ground below)`);
   await sleep(500);
   console.log(`memory: ${await page.evaluate('Math.round(performance.memory.usedJSHeapSize / 1e6)')} MB of JavaScript, ${await page.evaluate('renderer.info.memory.geometries')} meshes`);
-});
+}, { uncapped: false }); // at the display's own rate, as when playing

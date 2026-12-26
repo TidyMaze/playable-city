@@ -102,31 +102,40 @@ export class Walker {
   }
 
   private buildFigure() {
-    const block = (w: number, h: number, d: number, color: number) => {
-      const mesh = new THREE.Mesh(new THREE.BoxGeometry(w, h, d), new THREE.MeshStandardMaterial({ color, roughness: 0.8 }));
+    const round = (w: number, h: number, d: number, color: number) => {
+      const shape = new THREE.CapsuleGeometry(w / 2, Math.max(0.001, h - w), 6, 14).scale(1, 1, d / w);
+      const mesh = new THREE.Mesh(shape, new THREE.MeshStandardMaterial({ color, roughness: 0.85 }));
       mesh.castShadow = true;
       return mesh;
     };
-    const torso = block(0.42, 0.58, 0.24, 0x2f6f8f);
-    torso.position.y = 0.2;
-    const head = block(0.24, 0.26, 0.25, 0xd9a988);
-    head.position.y = 0.66;
-    const hair = block(0.28, 0.12, 0.29, 0x3b2a20);
-    hair.position.set(0, 0.79, 0.015);
+    const torso = round(0.36, 0.68, 0.22, 0x2f5f7a);
+    torso.position.y = 0.18;
+    const head = round(0.2, 0.27, 0.22, 0xc99a7c);
+    head.position.y = 0.68;
+    const neck = round(0.11, 0.2, 0.11, 0xc99a7c);
+    neck.position.y = 0.55;
+    const hair = round(0.225, 0.226, 0.24, 0x33251c);
+    hair.position.set(0, 0.735, 0.022);
     // Order: left leg, right leg, left arm, right arm.
     for (const [x, y, w, h, color] of [
       [-0.11, -0.07, 0.17, 0.8, 0x2b3038],
       [0.11, -0.07, 0.17, 0.8, 0x2b3038],
-      [-0.28, 0.45, 0.12, 0.6, 0x2f6f8f],
-      [0.28, 0.45, 0.12, 0.6, 0x2f6f8f],
+      [-0.225, 0.44, 0.11, 0.6, 0x2f6f8f],
+      [0.225, 0.44, 0.11, 0.6, 0x2f6f8f],
     ]) {
       const joint = new THREE.Group();
       joint.position.set(x, y, 0);
-      const limb = block(w, h, 0.18, color);
+      const limb = round(w, h, w * 1.05, color);
       limb.position.y = -h / 2;
       joint.add(limb);
+      if (y < 0) {
+        const shoe = round(0.11, 0.27, 0.1, 0x1d1a18);
+        shoe.rotation.x = Math.PI / 2;
+        shoe.position.set(0, 0.05 - h, -0.05);
+        joint.add(shoe);
+      }
       this.limbs.push(joint);
     }
-    return [torso, head, hair, ...this.limbs];
+    return [torso, neck, head, hair, ...this.limbs];
   }
 }

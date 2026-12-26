@@ -1,6 +1,7 @@
 """Public data from the French mapping agency (IGN), cached on disk one square kilometre at a time."""
 
 import gzip
+import io
 import json
 import time
 import urllib.parse
@@ -9,6 +10,7 @@ from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
 
 import numpy as np
+from PIL import Image
 
 CACHE = Path(__file__).parent / "cache"
 CELL = 1000  # metres
@@ -73,11 +75,54 @@ def terrain(x: int, y: int) -> np.ndarray:
     return np.load(path)
 
 
+def _image(layer: str, kind: str, x: int, y: int) -> bytes:
+    """One pixel per metre over a cell and its margin."""
+    size = CELL + 2 * MARGIN
+    return _get("https://data.geopf.fr/wms-r/wms", {
+        "SERVICE": "WMS", "VERSION": "1.3.0", "REQUEST": "GetMap", "STYLES": "", "CRS": "EPSG:2154", "LAYERS": layer, "FORMAT": kind,
+        "BBOX": f"{x - MARGIN},{y - MARGIN},{x + CELL + MARGIN},{y + CELL + MARGIN}", "WIDTH": size, "HEIGHT": size,
+    })
+
+
+def photo(x: int, y: int, infrared=False) -> np.ndarray:
+    """Aerial photo, row 0 at the southern edge. Infrared: near infrared, red and green instead of red, green and blue."""
+    path = CACHE / ("infrared" if infrared else "photo") / f"{x}_{y}.jpg"
+    if not path.exists():
+        layer = "ORTHOIMAGERY.ORTHOPHOTOS.IRC" if infrared else "HR.ORTHOIMAGERY.ORTHOPHOTOS"
+        data = _image(layer, "image/jpeg", x, y)
+        path.parent.mkdir(parents=True, exist_ok=True)
+        path.write_bytes(data)
+    return np.asarray(Image.open(io.BytesIO(path.read_bytes())).convert("RGB"))[::-1].astype(np.float32)
+
+
+def canopy(x: int, y: int) -> np.ndarray:
+    """Height above the ground of whatever stands there, in metres, row 0 at the southern edge."""
+    path = CACHE / "canopy" / f"{x}_{y}.npz"
+    if not path.exists():
+        raw = _image("IGNF_LIDAR-HD_MNH_ELEVATION.ELEVATIONGRIDCOVERAGE.LAMB93", "image/x-bil;bits=32", x, y)
+        size = CELL + 2 * MARGIN
+        heights = np.clip(np.frombuffer(raw, "<f4").reshape(size, size)[::-1], 0, 60)
+        path.parent.mkdir(parents=True, exist_ok=True)
+        np.savez_compressed(path, quarters=np.round(heights * 4).astype(np.uint8))
+    return np.load(path)["quarters"] / 4
+
+
+def inventory(url: str, municipality: str) -> list[dict]:
+    """The city's own list of trees, from an Opendatasoft portal."""
+    path = CACHE / "trees" / f"{municipality}.json"
+    if not path.exists():
+        data = _get(f"{url}/exports/json", {"where": f"code_insee={municipality}", "select": "lib_genre,lib_hauteur_totale,diametre_estime_couronne,geo_point_2d"})
+        path.parent.mkdir(parents=True, exist_ok=True)
+        path.write_bytes(data)
+    return json.loads(path.read_bytes())
+
+
 def prefetch(cells: list[tuple[int, int]]):
     """Download whatever is missing, a few requests at a time."""
     with ThreadPoolExecutor(6) as pool:
         jobs = [pool.submit(features, layer, *cell) for cell in cells for layer in LAYERS]
-        jobs += [pool.submit(terrain, *cell) for cell in cells]
+        jobs += [pool.submit(source, *cell) for cell in cells for source in (terrain, photo, canopy)]
+        jobs += [pool.submit(photo, *cell, infrared=True) for cell in cells]
         for job in jobs:
             job.result()
 

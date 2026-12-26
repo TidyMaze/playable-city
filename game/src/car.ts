@@ -1,5 +1,6 @@
 import * as THREE from 'three';
 import RAPIER from '@dimforge/rapier3d-compat';
+import { buildBodywork, buildWheel } from './bodywork.ts';
 import { Pose } from './pose.ts';
 
 export interface CarControls {
@@ -59,10 +60,10 @@ export class Car {
       this.vehicle.setWheelMaxSuspensionTravel(i, 0.25);
       this.vehicle.setWheelMaxSuspensionForce(i, 30000);
       this.vehicle.setWheelFrictionSlip(i, GRIP);
-      this.wheels.push(buildWheel(mount.x, mount.z));
+      this.wheels.push(buildWheel(WHEEL_RADIUS, mount.x, mount.z));
     }
 
-    this.mesh.add(...buildBodywork(), ...this.wheels);
+    this.mesh.add(...buildBodywork(WHEELBASE), ...this.wheels);
     scene.add(this.mesh);
     this.pose = new Pose(this.body);
   }
@@ -130,37 +131,4 @@ export class Car {
       wheel.rotation.set(this.vehicle.wheelRotation(i) ?? 0, this.vehicle.wheelSteering(i) ?? 0, 0, 'YXZ');
     });
   }
-}
-
-function part(sx: number, sy: number, sz: number, y: number, z: number, color: number, roughness = 0.5) {
-  const mesh = new THREE.Mesh(
-    new THREE.BoxGeometry(sx, sy, sz),
-    new THREE.MeshStandardMaterial({ color, roughness, metalness: 0.1 }),
-  );
-  mesh.position.set(0, y, z);
-  mesh.castShadow = true;
-  return mesh;
-}
-
-function buildBodywork() {
-  return [
-    part(1.76, 0.5, 4.16, 0.1, 0, 0xb3322b),
-    part(1.5, 0.5, 2.1, 0.58, 0.25, 0x20262c, 0.15),
-    part(1.44, 0.06, 1.8, 0.86, 0.25, 0xb3322b),
-    part(1.5, 0.14, 0.05, 0.2, -2.08, 0xfff4d0),
-    part(1.5, 0.12, 0.05, 0.22, 2.08, 0x7a0f0c),
-  ];
-}
-
-function buildWheel(x: number, z: number) {
-  const tyre = new THREE.CylinderGeometry(WHEEL_RADIUS, WHEEL_RADIUS, 0.22, 24).rotateZ(Math.PI / 2);
-  const wheel = new THREE.Mesh(tyre, new THREE.MeshStandardMaterial({ color: 0x17191b, roughness: 0.9 }));
-  const rim = new THREE.Mesh(
-    new THREE.BoxGeometry(0.24, 0.1, 0.42),
-    new THREE.MeshStandardMaterial({ color: 0xc4c8cc, roughness: 0.4 }),
-  );
-  wheel.add(rim);
-  wheel.position.set(x, 0, z);
-  wheel.castShadow = true;
-  return wheel;
 }

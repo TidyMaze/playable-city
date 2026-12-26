@@ -3,6 +3,7 @@ import RAPIER from '@dimforge/rapier3d-compat';
 import { ChaseCamera } from './chase-camera.ts';
 import { Game, STEP } from './game.ts';
 import { Input } from './input.ts';
+import { loadLook } from './material.ts';
 
 await RAPIER.init();
 
@@ -12,25 +13,27 @@ renderer.shadowMap.enabled = true;
 renderer.toneMapping = THREE.ACESFilmicToneMapping;
 document.body.prepend(renderer.domElement);
 
+const { look, sky, environment, sun: sunward, time } = await loadLook(`${import.meta.env.BASE_URL}textures/`, renderer);
 const testing = new URLSearchParams(location.search).has('test-ground');
 const game = testing ? Game.onTestGround() : await Game.inCity(async (name) => {
   const response = await fetch(`${import.meta.env.BASE_URL}cities/nantes/${name}`);
   if (!response.ok) throw new Error(`${name}: HTTP ${response.status}`);
   return response.arrayBuffer();
-});
+}, look);
 const input = new Input(renderer.domElement);
 const chase = new ChaseCamera(game.walker.heading);
 const { scene } = game;
 
-const sky = new THREE.Color(0xb9c9d6);
 scene.background = sky;
-scene.fog = new THREE.Fog(sky, 250, 750);
-scene.add(new THREE.HemisphereLight(0xdfeaf5, 0x8d877f, 2.2));
-const sun = new THREE.DirectionalLight(0xfff1dc, 3);
+scene.environment = environment;
+scene.environmentIntensity = 0.7;
+scene.fog = new THREE.Fog(0xb6bdcd, 200, 980);
+const SHADOWS = 170; // metres around the player
+const sun = new THREE.DirectionalLight(0xffedd2, 2.9);
 sun.castShadow = true;
-sun.shadow.mapSize.set(2048, 2048);
-sun.shadow.normalBias = 0.05;
-Object.assign(sun.shadow.camera, { left: -60, right: 60, top: 60, bottom: -60, near: 1, far: 220 });
+sun.shadow.mapSize.set(4096, 4096);
+sun.shadow.normalBias = 0.08;
+Object.assign(sun.shadow.camera, { left: -SHADOWS, right: SHADOWS, top: SHADOWS, bottom: -SHADOWS, near: 1, far: 700 });
 scene.add(sun, sun.target);
 
 const element = (id: string) => document.getElementById(id)!;
@@ -67,7 +70,8 @@ renderer.setAnimationLoop((now: number) => {
 
   // Move the shadow area in 10 m jumps: following smoothly would make shadow edges crawl.
   sun.target.position.copy(game.focus).divideScalar(10).round().multiplyScalar(10);
-  sun.position.copy(sun.target.position).add({ x: 60, y: 95, z: 40 });
+  sun.position.copy(sun.target.position).addScaledVector(sunward, 350);
+  time.value = now / 1000;
 
   updateHud();
   renderer.render(scene, chase.camera);

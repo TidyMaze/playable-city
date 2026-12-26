@@ -39,6 +39,23 @@ test('the ground has no holes around the start', { skip }, async (t) => {
   assert.equal(holes, 0);
 });
 
+test('trees stand on the ground and stop whoever walks into them', { skip }, async (t) => {
+  const game = await Game.inCity(read);
+  const { x, z } = game.city!.index.spawn;
+  const near = game.city!.trees().filter((tree) => Math.hypot(tree.x - x, tree.z - z) < 110);
+  assert.ok(near.length > 0);
+  game.world.step(); // registers the colliders for the queries
+  let worst = 0;
+  for (const tree of near) {
+    const side = game.world.castRay(new RAPIER.Ray({ x: tree.x - 1.5, y: tree.y + 1.5, z: tree.z }, { x: 1, y: 0, z: 0 }), 3, true);
+    assert.ok(side, 'solid trunk');
+    const below = game.world.castRay(new RAPIER.Ray({ x: tree.x + 0.9, y: tree.y + 2, z: tree.z }, { x: 0, y: -1, z: 0 }), 30, true);
+    worst = Math.max(worst, below ? Math.abs(2 - below.timeOfImpact) : 30);
+  }
+  t.diagnostic(`${near.length} trees, at most ${worst.toFixed(2)} m between trunk foot and ground`);
+  assert.ok(worst < 1);
+});
+
 test('making a tile solid is quick', { skip }, async (t) => {
   const game = await Game.inCity(read);
   const city = game.city!;
@@ -112,6 +129,7 @@ const BRIDGES: Record<string, [number, number][]> = {
   'Pont Anne de Bretagne': [[354546, 6688724], [354615, 6688598]],
   'Pont Haudaudine': [[355394, 6688516], [355374, 6688713]],
   'Pont Willy Brandt': [[356899, 6688795], [356842, 6689005]],
+  'Pont Éric Tabarly': [[357403.5, 6688866], [357379, 6689052]],
 };
 
 for (const [name, ends] of Object.entries(BRIDGES)) {
@@ -128,6 +146,36 @@ for (const [name, ends] of Object.entries(BRIDGES)) {
     t.diagnostic(`${length.toFixed(0)} m, largest height change in 0.1 s: ${drop.toFixed(2)} m`);
     assert.ok(arrived, 'reached the other bank');
     assert.ok(drop < 0.35, 'no ledge');
+  });
+}
+
+// Lambert-93 points on the pavement in front of both entrances. The staircase in between goes down 8 m.
+const PASSAGE = [[355040.4, 6689230], [355139.4, 6689179.4]].map(([east, north]) => [east - 355500, 6689500 - north] as const);
+
+for (const [way, [from, to]] of Object.entries({ down: PASSAGE, up: PASSAGE.toReversed() })) {
+  test(`walks ${way} Passage Pommeraye`, { skip }, async (t) => {
+    const game = await Game.inCity(read);
+    const start = new THREE.Vector3(from[0], 60, from[1]);
+    while (!game.city!.isReady(start)) {
+      game.city!.update(start);
+      await new Promise((done) => setTimeout(done));
+    }
+    game.world.step();
+    const ground = game.world.castRay(new RAPIER.Ray({ x: from[0], y: 200, z: from[1] }, { x: 0, y: -1, z: 0 }), 250, true)!;
+    game.walker.body.setTranslation({ x: from[0], y: 200 - ground.timeOfImpact + 1, z: from[1] }, true);
+    game.step(IDLE, 0);
+    const first = game.walker.pose.position.y;
+    const left = () => Math.hypot(to[0] - game.walker.pose.position.x, to[1] - game.walker.pose.position.z);
+    let i = 0;
+    for (; i < 45 / STEP && left() > 1; i++) {
+      const { x, z } = game.walker.pose.position;
+      game.step({ ...IDLE, forward: 1 }, Math.atan2(x - to[0], z - to[1]));
+      if (i % 10 === 0) await new Promise((done) => setTimeout(done));
+    }
+    const climbed = game.walker.pose.position.y - first;
+    t.diagnostic(`${(i * STEP).toFixed(0)} s, ${climbed.toFixed(1)} m of height`);
+    assert.ok(left() <= 1, `stuck ${left().toFixed(0)} m from the other street`);
+    assert.ok(Math.abs(climbed) > 6);
   });
 }
 

@@ -5,6 +5,7 @@
 - Real units everywhere: metres, kilograms, seconds. Y is up, a car's nose points to -Z.
 - `game/src/game.ts` and what it imports must not touch the DOM, so tests run in Node.
 - Before calling a step done, in `game/`: `npm test`, `npm run build`, `npm run check:browser`, and look at the screenshots.
-- After a pipeline change: `uv run build.py nantes --full` in `pipeline/` (about two minutes, erases and rewrites `game/public/cities/nantes`), then also `npm run views` and `npm run crossing`.
+- After a pipeline change: `uv run build.py nantes --full` in `pipeline/` (about five minutes, erases and rewrites `game/public/cities/nantes`), then also `npm run views` and `npm run crossing`.
+- Landmarks: `cities/nantes.toml` says where, `pipeline/landmarks.py`, `monuments.py` and `passage.py` say what, `shapes.py` holds the building bricks. Each has a view of its own: `npm run views -- graslin elephant`.
 - Pipeline coordinates are Lambert-93 (east, north, height). Game axes: x = east - origin, z = -(north - origin), y = height.
 - Compare Lambert-93 coordinates with absolute tolerances: numpy's relative default is several metres there.

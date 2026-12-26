@@ -1,6 +1,8 @@
 import * as THREE from 'three';
 import RAPIER from '@dimforge/rapier3d-compat';
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
+import { plainLook, type Look } from './material.ts';
+import { Grove, readTrees, type Tree } from './trees.ts';
 
 export interface CityIndex {
   name: string;
@@ -21,13 +23,17 @@ type Street = [name: string, coordinates: number[]];
 interface Tile {
   mesh?: THREE.Mesh;
   collider?: RAPIER.Collider;
+  trunks: RAPIER.Collider[];
+  trees: Tree[];
+  grove?: Grove;
   streets: Street[];
   /** How many of the mesh's indices are solid. The rest is water. */
   solid: number;
 }
 
-const VIEW = 750; // metres: tiles closer than this are shown
+const VIEW = 1000; // metres: tiles closer than this are shown
 const SOLID = 130; // metres: tiles closer than this can be touched
+const DETAIL = 90; // metres: tiles closer than this have detailed trees
 const KEEP = 200; // extra metres before unloading, so tiles at the limit do not flicker
 const PARALLEL_LOADS = 4;
 
@@ -39,14 +45,15 @@ export class City {
   private readonly read: ReadFile;
   private readonly tiles = new Map<string, Tile>();
   private readonly loader = new GLTFLoader();
-  private readonly material = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.95 });
+  private readonly look: Look;
   private loading = 0;
 
-  constructor(index: CityIndex, world: RAPIER.World, scene: THREE.Scene, read: ReadFile) {
+  constructor(index: CityIndex, world: RAPIER.World, scene: THREE.Scene, read: ReadFile, look: Look = plainLook()) {
     this.index = index;
     this.world = world;
     this.scene = scene;
     this.read = read;
+    this.look = look;
   }
 
   /** Load, unload, and make solid what is near. Cheap enough to call every frame. */
@@ -66,12 +73,16 @@ export class City {
 
     for (const [key, tile] of this.tiles) {
       const distance = this.distance(key, focus);
+      tile.grove?.detail(distance < DETAIL);
       if (tile.collider && distance > SOLID + KEEP) {
-        this.world.removeCollider(tile.collider, false);
+        for (const collider of [tile.collider, ...tile.trunks]) this.world.removeCollider(collider, false);
         tile.collider = undefined;
+        tile.trunks = [];
       }
       if (tile.mesh && distance > VIEW + KEEP) {
         this.scene.remove(tile.mesh);
+        if (tile.grove) this.scene.remove(tile.grove.group);
+        tile.grove?.dispose();
         tile.mesh.geometry.dispose();
         this.tiles.delete(key);
       }
@@ -87,6 +98,12 @@ export class City {
   /** Every tile that must be solid around this point is. */
   isReady(point: THREE.Vector3) {
     return this.index.tiles.every((key) => this.distance(key, point) >= SOLID || this.tiles.get(key)?.collider);
+  }
+
+  /** Trees of the solid tiles, in game coordinates. */
+  trees(): Tree[] {
+    return [...this.tiles.values()].filter((tile) => tile.collider).flatMap(({ trees, mesh }) =>
+      trees.map((tree) => ({ ...tree, x: tree.x + mesh!.position.x, z: tree.z + mesh!.position.z })));
   }
 
   streetAt(point: THREE.Vector3) {
@@ -110,7 +127,7 @@ export class City {
   }
 
   private async load(key: string) {
-    const tile: Tile = { streets: [], solid: 0 };
+    const tile: Tile = { streets: [], trees: [], trunks: [], solid: 0 };
     this.tiles.set(key, tile);
     this.loading++;
     try {
@@ -119,11 +136,20 @@ export class City {
       const [column, row] = key.split('_').map(Number);
       mesh.removeFromParent();
       mesh.position.set(column * this.index.tile, 0, -row * this.index.tile);
-      mesh.material = this.material;
+      tile.solid = scene.userData.solid;
+      const { geometry } = mesh;
+      geometry.addGroup(0, tile.solid, 0);
+      if (tile.solid < geometry.index!.count) geometry.addGroup(tile.solid, Infinity, 1);
+      mesh.material = [this.look.city, this.look.water];
       mesh.castShadow = true;
       mesh.receiveShadow = true;
       tile.streets = scene.userData.streets;
-      tile.solid = scene.userData.solid;
+      tile.trees = readTrees(scene.userData.trees);
+      if (tile.trees.length) {
+        tile.grove = new Grove(tile.trees, this.look);
+        tile.grove.group.position.copy(mesh.position);
+        this.scene.add(tile.grove.group);
+      }
       tile.mesh = mesh;
       this.scene.add(mesh);
     } catch (error) {
@@ -134,12 +160,16 @@ export class City {
   }
 
   private solidify(tile: Tile) {
-    const { geometry, position } = tile.mesh!;
+    const { geometry, position, scale } = tile.mesh!;
     const source = geometry.getAttribute('position');
     const points = new Float32Array(source.count * 3);
-    for (let i = 0; i < source.count; i++) points.set([source.getX(i), source.getY(i), source.getZ(i)], i * 3);
+    for (let i = 0; i < source.count; i++) points.set([source.getX(i) * scale.x, source.getY(i) * scale.x, source.getZ(i) * scale.x], i * 3);
     const shape = RAPIER.ColliderDesc.trimesh(points, new Uint32Array(geometry.index!.array.slice(0, tile.solid)));
     tile.collider = this.world.createCollider(shape.setTranslation(position.x, position.y, position.z));
+    tile.trunks = tile.trees.map(({ x, y, z, height }) => {
+      const trunk = RAPIER.ColliderDesc.cylinder(1.5, Math.max(0.12, height * 0.022));
+      return this.world.createCollider(trunk.setTranslation(position.x + x, y + 1.4, position.z + z));
+    });
   }
 
   private keyAt(x: number, z: number) {

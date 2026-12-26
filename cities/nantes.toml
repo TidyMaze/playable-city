@@ -5,3 +5,71 @@ municipality = "44109" # INSEE code
 origin = [355500, 6689500]
 pilot = [355000, 6689000, 356000, 6690000]
 spawn = [355800, 6689640] # the nearest open road is used
+
+# Optional: the city's tree inventory, on an Opendatasoft portal. Other trees are found from the air.
+trees = "https://data.nantesmetropole.fr/api/explore/v2.1/catalog/datasets/244400404_patrimoine-arbore-nantes-metropole"
+
+# Special shapes from pipeline/landmarks.py, by IGN building identifier.
+[landmarks]
+BATIMENT0000000302931846 = "cathedral"
+BATIMENT0000000302931847 = "nothing"
+BATIMENT0000000302931848 = "nothing"
+BATIMENT0000000302931849 = "nothing"
+BATIMENT0000000302931850 = "nothing"
+BATIMENT0000000302931842 = "tower block"
+BATIMENT0000000302931878 = "palace"
+BATIMENT0000000302930355 = "palace"
+BATIMENT0000000302931877 = "rampart"
+BATIMENT0000000302931880 = "rampart"
+BATIMENT0000000302931881 = "rampart"
+BATIMENT0000000302931882 = "rampart"
+BATIMENT0000000302931883 = "rampart"
+BATIMENT0000000302931884 = "rampart"
+BATIMENT0000000302927580 = "theatre"
+BATIMENT0000000302923057 = "courthouse"
+BATIMENT0000000302923058 = "nothing"
+BATIMENT0000000302931851 = "basilica"
+BATIMENT0000000302931852 = "nothing"
+BATIMENT0000000302931853 = "nothing"
+BATIMENT0000000302931854 = "nothing"
+BATIMENT0000000302923531 = "domed church"
+BATIMENT0000000302923530 = "nothing"
+BATIMENT0000000303963017 = "museum"
+BATIMENT0000000304021997 = "stadium"
+BATIMENT0000000304022001 = "nothing"
+
+# Ground to level, where the survey left bumps: centre, a point ahead, half length, half width, altitude.
+level = [[358000, 6693771, 358012.9, 6693870.2, 74, 56, 25.2]] # the pitch of La Beaujoire
+
+# Free-standing ones: Lambert-93 position, then a point they face when that matters.
+[landmarks.monuments]
+fountain = [[355186, 6689305]]
+passage = [[355044.0, 6689228.2, 355136.7, 6689180.8]] # from the front in rue Santeuil to the one in rue de la Fosse
+"biscuit tower" = [[356111, 6689365.5]]
+elephant = [[354555, 6688430, 354426, 6688401]]
+carousel = [[354426, 6688401]]
+"yellow crane" = [[354271, 6688321, 354257, 6688286]]
+"grey crane" = [[353915.5, 6687686, 353907, 6687637]]
+destroyer = [[354088, 6688463, 354190, 6688550]] # stern, bow
+memorial = [[354645, 6688771, 354690, 6688785]]
+"cable bridge" = [[357390, 6688920, 357375.5, 6689036, 10.9]] # foot of the mast, along the bridge, altitude of the deck
+ring = [
+  [354138.5, 6688242, 354153.2, 6688270.5],
+  [354123, 6688213, 354137.7, 6688241.5],
+  [354106, 6688182, 354120.7, 6688210.5],
+  [354097, 6688157, 354111.7, 6688185.5],
+  [354077, 6688129, 354091.7, 6688157.5],
+  [354063, 6688100, 354077.7, 6688128.5],
+  [354048, 6688073, 354062.7, 6688101.5],
+  [354032, 6688043, 354046.7, 6688071.5],
+  [354017, 6688016, 354031.7, 6688044.5],
+  [354002, 6687987, 354016.7, 6688015.5],
+  [353988, 6687962, 354002.7, 6687990.5],
+  [353973, 6687933, 353987.7, 6687961.5],
+  [353958, 6687906, 353972.7, 6687934.5],
+  [353943, 6687879, 353957.7, 6687907.5],
+  [353929, 6687852, 353943.7, 6687880.5],
+  [353911.5, 6687819, 353926.2, 6687847.5],
+  [353894, 6687786, 353908.7, 6687814.5],
+  [353877.5, 6687755.5, 353892.2, 6687784.0],
+]

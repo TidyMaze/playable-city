@@ -1,38 +1,74 @@
-/** Screenshots of known places, to compare with reality. Usage: npm run views   (dev server must be running) */
+/** Screenshots of known places, to compare with reality. Usage: npm run views [-- name ...]   (dev server must be running) */
 import { play } from './chrome.ts';
 
-// Lambert-93 position to look from, and to look at. Same origin as cities/nantes.toml.
+// Lambert-93 position to look from, and to look at. height: above the ground there, for views from the air. look: metres above
+// the viewer's ground to look at. eye and aim: altitudes, for places under a roof. Same origin as cities/nantes.toml.
 const ORIGIN = [355500, 6689500];
-const VIEWS: Record<string, { from: [number, number]; to: [number, number]; height?: number }> = {
+const VIEWS: Record<string, { from: [number, number]; to: [number, number]; height?: number; look?: number; eye?: number; aim?: number }> = {
   overview: { from: [355120, 6689040], to: [355600, 6689640], height: 330 },
   'place-saint-pierre': { from: [355737, 6689678], to: [355800, 6689699] },
-  'place-royale': { from: [355215, 6689321], to: [355165, 6689290] },
-  'tour-bretagne': { from: [355312, 6689655], to: [355222, 6689655] },
+  'place-royale': { from: [355168, 6689292], to: [355186, 6689305], look: 5 },
+  'tour-bretagne': { from: [355312, 6689655], to: [355222, 6689655], look: 58 },
   'cours-des-50-otages': { from: [355425, 6689254], to: [355344, 6689475] },
+  cathedral: { from: [355722, 6689690], to: [355785, 6689697], look: 31 },
+  'rue-crebillon': { from: [355112, 6689275], to: [355000, 6689226] },
+  chateau: { from: [355775, 6689385], to: [355850, 6689450], height: 30 },
+  'chateau-street': { from: [355800, 6689395], to: [355850, 6689440] },
+  'pommeraye-fosse': { from: [355146, 6689179], to: [355136, 6689181], look: 5 },
+  'pommeraye-santeuil': { from: [355037.5, 6689232], to: [355045, 6689228], look: 5 },
+  'pommeraye-stairs': { from: [355101, 6689199], to: [355085, 6689207.2], eye: 9.2, aim: 13 },
+  'pommeraye-hall': { from: [355080.5, 6689209.6], to: [355096, 6689201.6], eye: 17.2, aim: 13.5 },
+  'pommeraye-above': { from: [355165, 6689150], to: [355085, 6689208], height: 75 },
+  graslin: { from: [354889, 6689165], to: [354894, 6689205], look: 10 },
+  'lieu-unique': { from: [356044, 6689362], to: [356111, 6689365.5], look: 18 },
+  elephant: { from: [354528, 6688408], to: [354556, 6688430], look: 5.5 },
+  carousel: { from: [354464, 6688425], to: [354426, 6688401], look: 11 },
+  'yellow-crane': { from: [354189, 6688307], to: [354268, 6688318], look: 20 },
+  'grey-crane': { from: [353935, 6687745], to: [353913, 6687676], look: 18 },
+  rings: { from: [354088, 6688138], to: [354020, 6688020], look: 3 },
+  courthouse: { from: [354872, 6688652], to: [354905, 6688600], look: 8 },
+  memorial: { from: [354670, 6688766], to: [354692, 6688787], look: 1.5 },
+  museum: { from: [356073, 6689780.4], to: [356065, 6689796], look: 6 },
+  'saint-nicolas': { from: [355230, 6689353], to: [355244, 6689384], look: 24 },
+  'bon-port': { from: [354402, 6688835], to: [354371, 6688898], look: 20 },
+  'maille-breze': { from: [354185, 6688462], to: [354143, 6688508], height: 16, look: 5 },
+  'tabarly-bridge': { from: [357340, 6688838], to: [357390, 6688935], height: 14, look: 24 },
+  'tabarly-deck': { from: [357399, 6688880], to: [357388, 6688960], eye: 12.4, aim: 18 },
+  beaujoire: { from: [357830, 6693650], to: [357998, 6693768], height: 75, look: 12 },
+  'beaujoire-pitch': { from: [358000, 6693716], to: [357985, 6693800], look: 12 },
   bouffay: { from: [355607, 6689310], to: [355570, 6689330] },
+  suburb: { from: [357210, 6692010], to: [357290, 6692060] },
+  'suburb-above': { from: [357100, 6691900], to: [357300, 6692100], height: 70 },
   loire: { from: [354700, 6688250], to: [355300, 6689100], height: 160 },
   'pont-anne-de-bretagne': { from: [354525, 6688765], to: [354615, 6688598] },
   'pont-tabarly': { from: [357408, 6688830], to: [357377, 6689064] },
   'pont-clemenceau': { from: [356960, 6687600], to: [356794, 6687936], height: 40 },
 };
 
+const wanted = process.argv.slice(2);
+
 await play(async (page) => {
-  for (const [name, { from, to, height }] of Object.entries(VIEWS)) {
+  for (const [name, { from, to, height, look, eye, aim }] of Object.entries(VIEWS)) {
+    if (wanted.length && !wanted.includes(name)) continue;
     const [x, z, tx, tz] = [from[0] - ORIGIN[0], ORIGIN[1] - from[1], to[0] - ORIGIN[0], ORIGIN[1] - to[1]];
+    if (!(await page.evaluate(`game.city.index.tiles.includes('${Math.floor(x / 250)}_${Math.floor(-z / 250)}')`))) {
+      console.log(`${name}: not generated`);
+      continue;
+    }
     await page.evaluate(`(async () => {
       const camera = chase.camera;
-      const setFog = (off) => Object.assign(game.scene.fog, off ? { near: 5000, far: 9000 } : { near: 250, far: 750 });
+      const setFog = (off) => Object.assign(game.scene.fog, off ? { near: 900, far: 2500 } : { near: 200, far: 980 });
       chase.update = () => {};
       game.walker.body.setTranslation({ x: ${x}, y: 60, z: ${z} }, true);
       game.walker.pose.reset(game.walker.body);
       while (!game.city.isReady(game.focus)) await new Promise((done) => setTimeout(done, 30));
       const ground = game.world.castRay({ origin: { x: ${x}, y: 200, z: ${z} }, dir: { x: 0, y: -1, z: 0 } }, 250, true,
         undefined, undefined, undefined, game.walker.body);
-      const y = 200 - ground.timeOfImpact;
+      const y = ground ? 200 - ground.timeOfImpact : 3; // nothing to stand on over the river
       game.walker.body.setTranslation({ x: ${x}, y: y + 1, z: ${z} }, true);
-      camera.position.set(${x}, y + ${height ?? 2.2}, ${z});
-      camera.lookAt(${tx}, ${height ? 0 : 'y + 6'}, ${tz});
-      setFog(${Boolean(height)});
+      camera.position.set(${x}, ${eye ?? `y + ${height ?? 2.2}`}, ${z});
+      camera.lookAt(${tx}, ${aim ?? (look === undefined ? (height ? 0 : 'y + 6') : `y + ${look}`)}, ${tz});
+      setFog(${(height ?? 0) > 25});
       camera.fov = ${height ? 50 : 65};
       camera.updateProjectionMatrix();
       game.walker.mesh.visible = false;

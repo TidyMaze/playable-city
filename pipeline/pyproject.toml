@@ -3,7 +3,12 @@ name = "playable-city-pipeline"
 version = "0.0.0"
 description = "Turns public geodata into game tiles"
 requires-python = ">=3.12"
-dependencies = ["mapbox-earcut", "numpy", "shapely"]
+dependencies = [
+    "mapbox-earcut",
+    "numpy",
+    "pillow>=13.0.0",
+    "shapely",
+]
 
 [tool.uv]
 package = false

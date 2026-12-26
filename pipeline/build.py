@@ -14,9 +14,13 @@ import numpy as np
 import shapely
 
 import fetch
-from buildings import add_building
+import greenery
+import landmarks
+import monuments
+import passage
+from buildings import Block, add_building
 from fetch import CELL
-from ground import TILE, Terrain, add_bridges, add_ground, drivable, level, surfaces
+from ground import TILE, Terrain, add_bridges, add_ground, add_paint, drivable, level, surfaces
 from mesh import Mesh
 
 ROOT = Path(__file__).parent.parent
@@ -35,28 +39,45 @@ def street_name(road: dict) -> str:
     return f"{ABBREVIATIONS.get(kind, kind.title())} {rest}".strip()
 
 
-def build_cell(x: int, y: int, wanted: list[tuple[int, int]], origin: tuple[int, int], output: Path) -> tuple[dict, float]:
+def build_cell(x: int, y: int, wanted: list[tuple[int, int]], origin: tuple[int, int], output: Path, listed: np.ndarray, special: dict) -> tuple[dict, float]:
     """Write the wanted tiles (south-west corners) of one square kilometre."""
     roads = [f for f in fetch.features("troncon_de_route", x, y) if not f["properties"]["fictif"]]
     waters = fetch.features("surface_hydrographique", x, y)
     terrain = Terrain(fetch.terrain(x, y), x, y, roads)
-    areas = surfaces(roads, waters)
+    terrain.flatten(special.get("level", []))
     lines = [shapely.force_2d(shapely.geometry.shape(f["geometry"])) for f in roads]
     streets = shapely.STRtree([line for line, f in zip(lines, roads) if level(f) == 0])
+    block = Block(fetch.features("batiment", x, y), terrain, streets, fetch.photo(x, y), x, y, monuments.cuts(special))
+    near = shapely.box(x - TILE, y - TILE, x + CELL + TILE, y + CELL + TILE)
+    dug = shapely.union_all([passage.dug(place, block.removed) for place in monuments.spots(special, "passage") if near.contains(shapely.Point(place[:2]))])
+    areas = surfaces(roads, waters, greenery.lawns(x, y), block.paved(), dug)
 
-    by_tile: dict[tuple[int, int], list[dict]] = {}
-    for feature in fetch.features("batiment", x, y):
-        centre = shapely.geometry.shape(feature["geometry"]).centroid
-        by_tile.setdefault((int(centre.x // TILE * TILE), int(centre.y // TILE * TILE)), []).append(feature)
+    by_tile: dict[tuple[int, int], list] = {}
+    for building in block.buildings:
+        by_tile.setdefault(tuple(int(v // TILE * TILE) for v in building.corner), []).append(building)
+    trunks = shapely.union_all([areas["road"], areas["street"], areas["water"], monuments.clearings(special), *(b.footprint for b in block.buildings)])
+    trees = greenery.trees(x, y, listed, trunks)
 
-    count = {"tiles": 0, "buildings": 0, "triangles": 0, "bytes": 0}
+    count = {"tiles": 0, "buildings": 0, "trees": 0, "triangles": 0, "bytes": 0}
     lowest = float(min(terrain.waters.min(), terrain.heights.min()))
     for corner in wanted:
         mesh = Mesh()
         add_ground(mesh, terrain, areas, *corner)
         add_bridges(mesh, terrain, roads, *corner)
-        for feature in by_tile.get(corner, []):
-            add_building(mesh, terrain, feature, streets)
+        add_paint(mesh, terrain, roads, *corner)
+        for building in by_tile.get(corner, []):
+            if building.name in special:
+                landmarks.SHAPES[special[building.name]](mesh, terrain, building, block)
+            else:
+                add_building(mesh, building, block)
+        for shape, build in monuments.MONUMENTS.items():
+            for place in monuments.spots(special, shape):
+                if (place[0] // TILE * TILE, place[1] // TILE * TILE) == corner:
+                    build(mesh, terrain, place, block)
+        planted = trees[(trees[:, 0] // TILE * TILE == corner[0]) & (trees[:, 1] // TILE * TILE == corner[1])]
+        height = terrain.height(planted[:, :2])
+        # East, north and altitude in decimetres from the tile corner, height and crown width in decimetres, kind.
+        rows = np.column_stack([(planted[:, 0] - corner[0]) * 10, (planted[:, 1] - corner[1]) * 10, height * 10, planted[:, 2:4] * 10, planted[:, 4]])
 
         box = shapely.box(*corner, corner[0] + TILE, corner[1] + TILE)
         names = []
@@ -65,9 +86,10 @@ def build_cell(x: int, y: int, wanted: list[tuple[int, int]], origin: tuple[int,
             if name and line.intersects(box):
                 points = shapely.get_coordinates(shapely.simplify(line, 0.5))
                 names.append([name, np.round((points - origin) * [1, -1], 1).ravel().tolist()])
-        data = mesh.glb(corner, {"streets": names})
+        data = mesh.glb(corner, {"streets": names, "trees": np.round(rows).astype(int).ravel().tolist()})
         (output / f"{(corner[0] - origin[0]) // TILE}_{(corner[1] - origin[1]) // TILE}.glb").write_bytes(data)
         count["tiles"] += 1
+        count["trees"] += len(planted)
         count["buildings"] += len(by_tile.get(corner, []))
         count["triangles"] += sum(len(points) for points in mesh.points) // 3
         count["bytes"] += len(data)
@@ -116,10 +138,12 @@ def main():
     start = time.time()
     total: dict[str, int] = {}
     fetch.prefetch(list(cells))
+    listed = greenery.listed_trees(config.get("trees"), config["municipality"])
     fetched = time.time() - start
-    chunks = [(cell, tiles[i:i + 4]) for cell, tiles in cells.items() for i in range(0, len(tiles), 4)]
+    size = 4 if len(cells) < 4 else 16  # sharing one square kilometre only pays off when there are idle processors
+    chunks = [(cell, tiles[i:i + size]) for cell, tiles in cells.items() for i in range(0, len(tiles), size)]
     with ProcessPoolExecutor(min(len(chunks), max(1, (os.cpu_count() or 4) - 4))) as pool:
-        jobs = [pool.submit(build_cell, *cell, tiles, origin, output) for cell, tiles in chunks]
+        jobs = [pool.submit(build_cell, *cell, tiles, origin, output, listed, config.get("landmarks", {})) for cell, tiles in chunks]
         results = [job.result() for job in jobs]
         for count, _ in results:
             for key, value in count.items():
@@ -129,7 +153,7 @@ def main():
     index = {"name": config["name"], "tile": TILE, "lowest": round(min(lowest for _, lowest in results), 1),
              "spawn": find_spawn(config["spawn"], origin), "tiles": names}
     (output / "index.json").write_text(json.dumps(index), encoding="utf-8")
-    print(f"{config['name']}: {total['tiles']} tiles, {total['buildings']} buildings, {total['triangles']:,} triangles, "
+    print(f"{config['name']}: {total['tiles']} tiles, {total['buildings']} buildings, {total['trees']} trees, {total['triangles']:,} triangles, "
           f"{total['bytes'] / 1e6:.1f} MB in {time.time() - start:.0f} s, {fetched:.0f} s of it downloading")
 
 
