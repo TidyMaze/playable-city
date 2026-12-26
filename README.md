@@ -4,7 +4,7 @@ Real cities, generated from public data, to drive and walk through in the browse
 
 **[Play it](https://tidymaze.github.io/playable-city/)** in the browser: keyboard and mouse on a computer, two thumbs on a phone or tablet.
 
-Follow a golden light through the city, on foot or by car, from one real place to the next. The whole municipality is there: 80,000 buildings, 190,000 trees, twenty-four modelled landmarks. Day turns into night in twelve minutes, or one hour at a time with the T key (the +1 h button on a phone): street lamps, shop windows and the lights of the flats come on. See [PLAN.md](PLAN.md) for how it is made.
+Follow a golden light through the city, on foot or by car, from one real place to the next. The whole municipality is there: 80,000 buildings, 190,000 trees, twenty-six modelled landmarks. Day turns into night in twelve minutes, or at will with the H key (the clock on a phone), which opens a slider and a pause button: street lamps, shop windows and the lights of the flats come on. V (the view button on a phone) leads to the top of the Tour Bretagne, more than 100 m above the streets, and back to where you were. See [PLAN.md](PLAN.md) for how it is made.
 
 ## Run it
 
@@ -40,6 +40,6 @@ The textures in `game/public/textures/` are ready to use. To make them again: `m
 
 - BD TOPO, LiDAR HD and aerial photos (BD ORTHO), IGN, [Licence Ouverte 2.0](https://www.etalab.gouv.fr/licence-ouverte-open-licence/)
 - Tree inventory, Nantes Métropole, Licence Ouverte 2.0
-- Landmarks are simplified evocations, made for a personal project with no commercial use. The works they recall belong to their authors: the Grand Éléphant and the Carrousel des Mondes marins (La Machine), Les Anneaux (Daniel Buren and Patrick Bouchain), the memorial to the abolition of slavery (Krzysztof Wodiczko and Julian Bonder), the courthouse (Jean Nouvel)
+- Landmarks are simplified evocations, made for a personal project with no commercial use. The works they recall belong to their authors: the Grand Éléphant and the Carrousel des Mondes marins (La Machine), Les Anneaux (Daniel Buren and Patrick Bouchain), the memorial to the abolition of slavery (Krzysztof Wodiczko and Julian Bonder), the courthouse (Jean Nouvel), the station (Rudy Ricciotti)
 - Ground, wall and roof textures, [ambientCG](https://ambientcg.com/), CC0
 - Sky "Kloofendal 48d Partly Cloudy (Pure Sky)", [Poly Haven](https://polyhaven.com/), CC0

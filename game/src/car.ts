@@ -130,9 +130,13 @@ export class Car {
   place(point: THREE.Vector3, heading: number) {
     this.body.setTranslation(point, true);
     this.body.setRotation(new THREE.Quaternion().setFromAxisAngle(UP, heading), true);
+    this.halt();
+    this.pose.reset(this.body);
+  }
+
+  halt() {
     this.body.setLinvel({ x: 0, y: 0, z: 0 }, true);
     this.body.setAngvel({ x: 0, y: 0, z: 0 }, true);
-    this.pose.reset(this.body);
   }
 
   /** Put the car back on its wheels where it stands. */

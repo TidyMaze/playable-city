@@ -2,7 +2,7 @@ import * as THREE from 'three';
 import RAPIER from '@dimforge/rapier3d-compat';
 import { Beacon } from './beacon.ts';
 import { ChaseCamera } from './chase-camera.ts';
-import type { Spawn } from './city.ts';
+import type { City, Spawn } from './city.ts';
 import { Daylight } from './daylight.ts';
 import { Game, IDLE, STEP } from './game.ts';
 import { Input } from './input.ts';
@@ -16,11 +16,12 @@ import { Tour, type Arrival, type Progress } from './tour.ts';
 
 const element = (id: string) => document.getElementById(id)!;
 
-/** A phone shows less of the city, with fewer pixels, smaller shadows and textures. Distances in metres. */
+/** A phone shows less of the city, with fewer pixels, smaller shadows and textures. Distances in metres, `farView` from the lookout. */
 const quality = touchScreen
-  ? { pixelRatio: 1.5, view: 600, shadows: { reach: 90, texels: 2048 }, textures: 0.5 as const }
-  : { pixelRatio: 2, view: 1000, shadows: { reach: 170, texels: 4096 }, textures: 1 as const };
+  ? { pixelRatio: 1.5, view: 600, farView: 1000, shadows: { reach: 90, texels: 2048 }, textures: 0.5 as const }
+  : { pixelRatio: 2, view: 1000, farView: 2000, shadows: { reach: 170, texels: 4096 }, textures: 1 as const };
 const HAZE = 0.98; // share of the view where the fog has hidden everything
+const MIST = 250; // metres: the fog never comes closer
 
 await RAPIER.init();
 
@@ -41,7 +42,7 @@ const read = async (name: string) => {
   if (first !== 0x1f || second !== 0x8b) return data; // some servers let the browser unpack, others do not
   return new Response(new Blob([data]).stream().pipeThrough(new DecompressionStream('gzip'))).arrayBuffer();
 };
-const saved = load();
+const saved = load<{ progress: Progress; car?: Spawn }>('nantes');
 const game = testing ? Game.onTestGround()
   // The saved parking space may have become too narrow to get out of the car: then begin at the usual start.
   : await Game.inCity(read, look, saved?.car).catch(() => Game.inCity(read, look)).catch((error) => {
@@ -55,16 +56,16 @@ const chase = new ChaseCamera(game.walker.heading);
 const { scene } = game;
 
 const START = 16; // o'clock, the first time
-const daylight = new Daylight(scene, sky, environment, sun, saved?.hour ?? START, quality.shadows, quality.view * HAZE);
-reach.value = quality.view * HAZE;
+const daylight = new Daylight(scene, sky, environment, sun, START, quality.shadows);
+Object.assign(daylight, load('time'));
 const lampMap = new LampMap();
 
 const beacon = tour && new Beacon(scene);
 const markers = { goal: new Marker(element('goal-marker')), car: new Marker(element('car-marker')) };
 const WALK_HELP = touchScreen ? 'Left thumb: move, push further to run\nRight thumb: look around'
-  : 'WASD / ZQSD  move\nShift  sprint\nSpace  jump\nClick  look with the mouse';
+  : 'WASD / ZQSD  move\nShift  sprint\nSpace  jump\nV  the view from above\nH  the time of day\nClick  look with the mouse';
 const DRIVE_HELP = touchScreen ? 'Left thumb: drive and steer, pull back to brake\nRight thumb: look around'
-  : 'WASD / ZQSD  drive\nSpace  handbrake\nR  put the car upright\nClick  look with the mouse';
+  : 'WASD / ZQSD  drive\nSpace  handbrake\nR  put the car upright\nV  the view from above\nH  the time of day\nClick  look with the mouse';
 const HELP_TIME = 15; // seconds on foot, then again in the car
 const CARD_TIME = 6;
 const helped = { walking: 0, driving: 0 };
@@ -74,16 +75,16 @@ let sound: Sound | undefined;
 let muted = localStorage.getItem('muted') === 'yes';
 
 /** What the browser kept from last time, if it is still readable. */
-function load(): { progress: Progress; car?: Spawn; hour?: number } | undefined {
+function load<Kept>(name: string): Kept | undefined {
   try {
-    return JSON.parse(localStorage.getItem('nantes') ?? 'null') ?? undefined;
+    return JSON.parse(localStorage.getItem(name) ?? 'null') ?? undefined;
   } catch {
     return undefined;
   }
 }
 
 function save(progress: Progress, car?: Spawn) {
-  localStorage.setItem('nantes', JSON.stringify({ progress, car, hour: daylight.hour }));
+  localStorage.setItem('nantes', JSON.stringify({ progress, car }));
 }
 
 const clock = (seconds: number) => `${Math.floor(seconds / 60)}:${String(Math.floor(seconds % 60)).padStart(2, '0')}`;
@@ -109,20 +110,22 @@ function updateHud(dt: number) {
   element('speed').textContent = driving ? `${Math.round(Math.abs(car.speed) * 3.6)} km/h` : '';
   element('controls').textContent = driving ? DRIVE_HELP : WALK_HELP;
   element('controls').style.opacity = helped[mode] < HELP_TIME ? '1' : '0';
+  element('controls').hidden = !element('time').hidden; // same place on a phone
   element('card').classList.toggle('away', cardLeft <= 0);
 
-  const action = game.overturned ? ['R', 'put the car upright'] : game.canEnter ? ['E', 'get in'] : game.canExit ? ['E', 'get out'] : undefined;
+  const action = game.high ? ['V', 'back down'] : game.overturned ? ['R', 'put the car upright'] : game.canEnter ? ['E', 'get in'] : game.canExit ? ['E', 'get out'] : undefined;
   const onFoot = driving && !game.overturned && tour?.place.foot && tour.distance(game.focus) < 60;
   if (touchScreen) {
     element('prompt').textContent = onFoot ? 'This place is reached on foot' : '';
     element('jump').textContent = driving ? 'handbrake' : 'jump';
+    element('view').hidden = game.high; // the way back is on the yellow button
     const button = element('act');
     button.hidden = !action;
     if (action) [button.dataset.key, button.textContent] = [`Key${action[0]}`, action[1]];
   } else element('prompt').textContent = onFoot ? 'This place is reached on foot:  E  get out' : action?.join('  ') ?? '';
 
   const away = car.pose.position.distanceTo(walker.pose.position);
-  if (!driving && away > 15) markers.car.update(chase.camera, car.mesh.position.clone().setY(car.mesh.position.y + 2.2), `Car  ${metres(away)}`);
+  if (!driving && !game.high && away > 15) markers.car.update(chase.camera, car.mesh.position.clone().setY(car.mesh.position.y + 2.2), `Car  ${metres(away)}`);
   else markers.car.hide();
 
   if (!tour) return;
@@ -131,6 +134,28 @@ function updateHud(dt: number) {
   name.textContent = place.name;
   element('goal').replaceChildren(name, `${count}  ·  ${clock(seconds)}`);
   markers.goal.update(chase.camera, new THREE.Vector3(place.x, place.y + 7, place.z), metres(tour.distance(game.focus)) + (place.foot ? ', on foot' : ''));
+}
+
+let haze = 0; // metres at which the fog hides everything
+let high = false;
+let yawBelow = 0;
+
+/** The fog hides what is not loaded yet, then draws back. */
+function clearUp(dt: number) {
+  const clear = Math.max(MIST, (game.city?.clear ?? quality.view) * HAZE);
+  haze = haze ? haze + Math.max(0, clear - haze) * (1 - Math.exp(-1.5 * dt)) : clear;
+  reach.value = haze;
+  daylight.setFog(haze * (high ? 0.45 : 0.2), haze);
+}
+
+/** From the lookout one sees further, and first of all what is worth seeing. */
+function changeView(city: City) {
+  high = game.high;
+  if (high) [yawBelow, chase.yaw] = [chase.yaw, city.index.lookout!.heading];
+  else chase.yaw = yawBelow;
+  Object.assign(chase.camera, high ? { near: 0.3, far: quality.farView } : { near: 0.1, far: 900 });
+  city.view = high ? quality.farView : quality.view;
+  haze = Math.min(haze, Math.max(MIST, Math.min(city.clear, city.view) * HAZE));
 }
 
 function start() {
@@ -166,7 +191,8 @@ element('restart').addEventListener('click', () => {
   location.reload();
 });
 addEventListener('keydown', ({ code, repeat }) => {
-  if (code === 'KeyT') daylight.skip(1);
+  if (code === 'KeyT' && !(repeat && daylight.skipping)) daylight.skip(1); // held down: hour after hour, until released
+  if (code === 'KeyH' && playing && !repeat) chooseTime(element('time').hidden === true);
   if (code !== 'KeyM' || repeat) return;
   muted = !muted;
   element('mute').classList.toggle('off', muted);
@@ -175,6 +201,37 @@ addEventListener('keydown', ({ code, repeat }) => {
 });
 
 element('mute').classList.toggle('off', muted);
+
+const hour = element('hour') as HTMLInputElement;
+const pause = element('pause');
+
+/** Open or close the time of day. The mouse belongs either to it or to the camera. */
+function chooseTime(open: boolean) {
+  element('time').hidden = !open;
+  if (open) document.exitPointerLock?.(); // not on phones
+  else input.look();
+}
+document.addEventListener('pointerlockchange', () => {
+  if (document.pointerLockElement) element('time').hidden = true;
+});
+hour.addEventListener('input', () => {
+  daylight.set(Number(hour.value));
+  showTime();
+});
+pause.addEventListener('click', () => {
+  daylight.paused = !daylight.paused;
+  showTime();
+});
+for (const control of [hour, pause]) control.addEventListener('pointerup', () => control.blur()); // the arrows and the space bar go back to the player
+document.addEventListener('visibilitychange', () => localStorage.setItem('time', JSON.stringify({ hour: daylight.hour, paused: daylight.paused })));
+
+function showTime() {
+  const street = game.high ? game.city!.index.lookout!.name : game.city?.streetAt(game.focus);
+  element('street').textContent = [touchScreen ? '' : daylight.clock, street].filter(Boolean).join('  ·  ');
+  element('clock').textContent = daylight.clock;
+  pause.textContent = daylight.paused ? 'Resume' : 'Pause';
+  hour.value = String(daylight.hour);
+}
 
 function resize() {
   renderer.setSize(innerWidth, innerHeight);
@@ -204,9 +261,11 @@ renderer.setAnimationLoop((now: number) => {
   last = now;
   for (pending += dt; pending >= STEP; pending -= STEP) {
     game.step(playing ? input.read() : IDLE, chase.yaw);
-    const arrival = playing && tour?.step(STEP, game.focus, game.driving);
+    const arrival = playing && !game.high && tour?.step(STEP, game.focus, game.driving);
     if (arrival) arrived(arrival);
   }
+  if (game.city && game.high !== high) changeView(game.city);
+  clearUp(dt);
   game.render(pending / STEP);
   if (tour) beacon!.update(tour.place, now / 1000);
 
@@ -228,7 +287,7 @@ renderer.setAnimationLoop((now: number) => {
     const fps = (frames * 1000) / (now - fpsSince);
     if (touchScreen) keepUp(fps);
     if (import.meta.env.DEV) element('fps').textContent = `${Math.round(fps)} fps`;
-    element('street').textContent = [daylight.clock, game.city?.streetAt(game.focus)].filter(Boolean).join('  ·  ');
+    showTime();
     frames = 0;
     fpsSince = now;
   }

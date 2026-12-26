@@ -21,6 +21,8 @@ export interface CityIndex {
   /** Altitude below which there is no ground at all. */
   lowest: number;
   spawn: Spawn;
+  /** Where the shortcut to the best view leads. `y` is the floor. */
+  lookout?: Spawn & { name: string };
   /** What there is to reach, in order. */
   places: Place[];
   /** Tile keys: "column_row", counted east and north from the origin. */
@@ -41,6 +43,8 @@ interface Tile {
   grove?: Grove;
   lamps?: Lamps;
   posts: Lamp[];
+  /** Its file could not be read. */
+  missing?: boolean;
   streets: Street[];
   /** How many of the mesh's indices are solid. Then come ornaments out of reach, then water. */
   solid: number;
@@ -57,6 +61,8 @@ export class City {
   readonly index: CityIndex;
   /** Metres: tiles closer than this are shown. */
   view = 1000;
+  /** Metres: everything closer than this has been loaded. */
+  clear = 0;
   /** The light of all street lamps, to be drawn from above. `lampChanges` counts the times it changed. */
   readonly pools = new THREE.Scene();
   lampChanges = 0;
@@ -64,6 +70,8 @@ export class City {
   private readonly scene: THREE.Scene;
   private readonly read: ReadFile;
   private readonly tiles = new Map<string, Tile>();
+  /** Column and row of every tile there is. */
+  private readonly places: Map<string, number[]>;
   private readonly loader = new GLTFLoader();
   private readonly look: Look;
   private loading = 0;
@@ -74,6 +82,7 @@ export class City {
     this.scene = scene;
     this.read = read;
     this.look = look;
+    this.places = new Map(index.tiles.map((key) => [key, key.split('_').map(Number)]));
   }
 
   /** Load, unload, and make solid what is near. Cheap enough to call every frame. */
@@ -87,6 +96,7 @@ export class City {
       if (this.loading >= PARALLEL_LOADS) break;
       if (!this.tiles.has(key)) void this.load(key);
     }
+    this.clear = wanted.find(({ key }) => !this.tiles.get(key)?.mesh && !this.tiles.get(key)?.missing)?.distance ?? this.view;
     // One new collider per frame at most: building one takes a few milliseconds.
     const next = wanted.find(({ key, distance }) => distance < SOLID && this.tiles.get(key)?.mesh && !this.tiles.get(key)!.collider);
     if (next) this.solidify(this.tiles.get(next.key)!);
@@ -119,7 +129,7 @@ export class City {
   /** False while the ground under this point is still loading. */
   isSolid(point: THREE.Vector3) {
     const key = this.keyAt(point.x, point.z);
-    return !this.index.tiles.includes(key) || this.tiles.get(key)?.collider !== undefined;
+    return !this.places.has(key) || this.tiles.get(key)?.collider !== undefined;
   }
 
   /** Every tile that must be solid around this point is. */
@@ -191,6 +201,7 @@ export class City {
       tile.mesh = mesh;
       this.scene.add(mesh);
     } catch (error) {
+      tile.missing = true;
       console.error(`Tile ${key} failed to load`, error);
     } finally {
       this.loading--;
@@ -219,7 +230,7 @@ export class City {
   /** Ground distance from a point to a tile's square. */
   private distance(key: string, point: THREE.Vector3) {
     const size = this.index.tile;
-    const [column, row] = key.split('_').map(Number);
+    const [column, row] = this.places.get(key)!;
     const x = Math.max(column * size - point.x, 0, point.x - (column + 1) * size);
     const z = Math.max(row * size + point.z, 0, -point.z - (row + 1) * size);
     return Math.hypot(x, z);

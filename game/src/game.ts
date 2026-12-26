@@ -11,6 +11,7 @@ const REACH = 3.2; // metres between walker and car centre
 const EXIT_SPEED = 3; // m/s
 const DROWNED = 4; // metres below the lowest ground
 const CAR_HEIGHT = 0.7; // metres from the ground to the car's centre
+const FALLEN = 3; // metres below the lookout
 const REMEMBER = 1; // seconds between two remembered places
 
 export interface GameInput {
@@ -20,9 +21,10 @@ export interface GameInput {
   sprint: boolean;
   use: boolean; // true on the step the key was pressed
   recover: boolean;
+  climb: boolean; // up to the lookout, or back
 }
 
-export const IDLE: GameInput = { forward: 0, left: 0, jump: false, sprint: false, use: false, recover: false };
+export const IDLE: GameInput = { forward: 0, left: 0, jump: false, sprint: false, use: false, recover: false, climb: false };
 
 interface Place {
   point: THREE.Vector3;
@@ -42,6 +44,8 @@ export class Game {
   private carPlaces: Place[] = [];
   private walkerPlaces: Place[] = [];
   private sinceRemembered = 0;
+  /** What the player left to go up to the lookout. */
+  private below?: { driving: boolean; feet: THREE.Vector3; heading: number };
 
   private constructor(spawn: Spawn) {
     this.world.timestep = STEP;
@@ -103,8 +107,31 @@ export class Game {
     return this.driving && Math.abs(this.car.speed) < EXIT_SPEED;
   }
 
+  /** On the lookout, for the view. */
+  get high() {
+    return this.below !== undefined;
+  }
+
+  /** Up to the lookout, or back to where the player was. */
+  private climb({ x, y, z, heading }: Spawn) {
+    const { below, driving, walker, car } = this;
+    if (below) {
+      this.below = undefined;
+      if (below.driving) this.enter();
+      else walker.appear(below.feet, below.heading);
+      return;
+    }
+    const feet = walker.pose.position.clone();
+    this.below = { driving, feet: feet.setY(feet.y - WALKER_CENTER), heading: walker.heading };
+    if (driving) car.halt();
+    this.driving = false;
+    walker.appear(new THREE.Vector3(x, y, z), heading);
+  }
+
   /** Advance one fixed step. `cameraYaw` makes walking relative to the view. */
   step(input: GameInput, cameraYaw: number) {
+    const lookout = this.city?.index.lookout;
+    if (lookout && (input.climb || (this.high && this.focus.y < lookout.y - FALLEN))) this.climb(lookout);
     this.city?.update(this.focus);
     if (this.city && !this.city.isSolid(this.focus)) return; // wait rather than fall through
     if (this.city) this.car.body.setEnabled(this.city.isSolid(this.car.pose.position)); // left behind: frozen
@@ -128,7 +155,7 @@ export class Game {
     this.car.pose.capture(this.car.body);
     if (!this.driving) this.walker.pose.capture(this.walker.body);
     this.testGround?.capture();
-    if (this.city) this.rescue(this.city);
+    if (this.city && !this.high) this.rescue(this.city);
   }
 
   /** There is nothing under the water or outside the city: whoever falls comes back to the last street. */

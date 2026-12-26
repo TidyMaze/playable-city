@@ -242,6 +242,29 @@ Known gaps: large esplanades stay dark at night; the works are evocations, not c
 
 Not faithful: the windows of the castle are those of the city's palaces, not the real ones; the wings are straightened; nothing can be visited inside.
 
+**Station, town hall and the view from the tower** (26 December 2026), on the owner's request. Twenty-six landmarks now.
+
+| Landmark | What it shows | From |
+|---|---|---|
+| Station (new) | `station.py`: the glazed hall of 2020 across the tracks, its eighteen tree-shaped pillars, its pierced canopy, both flights of stairs from the squares, covered stairs down to four platforms; the building of 1968, the south halls, the platform roofs | IGN footprints and altitudes, published descriptions, photos |
+| Town hall (new) | `townhall.py`: court of honour closed by a gate, arcades and twin pilasters, two domed turrets, flags | IGN footprint and altitudes, photos |
+
+- Railway tracks lie on their ballast in the whole municipality (`rails.py`, from IGN). Trams, railway bridges and tunnels are left out.
+- V (a button on a phone) leads to the top of the Tour Bretagne, and back to the exact spot, at the wheel if the player was driving. The clock of the tour stands still meanwhile. One sees 2,000 m far instead of 1,000 (phones: 1,000 instead of 600), and the fog draws back as tiles arrive.
+- Found by a test that runs and jumps at the rail in every direction: jumping again and again at any wall climbed it, anywhere in the city. A jump now needs something under the feet.
+
+| Measure (1080p, RX 9060 XT, while three other programs were computing) | Result |
+|---|---|
+| City | 1,188 tiles, 231 MB with gzip |
+| Crossing the centre and the Loire at 144 km/h | median frame 6.7 ms, 99% under 14.1 ms, worst 47.7 ms, none above 50 ms |
+| The same with the previous tiles, minutes apart | 99% under 14.0 ms, worst 40.2 ms: the load of the computer explains the difference with the earlier figures |
+| From the top of the tower, no frame limit | median 13.5 ms on a computer, 7.7 ms on an imitated phone |
+| Heaviest tile to make solid | 44.9 ms, for a limit of 50 |
+
+Not faithful: the hall is empty of shops and ticket gates, the town hall cannot be entered, its later buildings are left plain.
+
+**Choosing the time of day** (26 December 2026), on the owner's request. H (on a phone, the button that shows the clock, which replaces +1 h) opens a slider over the 24 hours and a pause button. T still skips an hour; held down, it runs on until released instead of piling up hours. The hour and the pause are kept when the page is left, no longer only on arrival at a place.
+
 ## Sources
 
 - [BD TOPO](https://www.data.gouv.fr/datasets/bd-topo-r) and [LiDAR HD terrain model](https://www.data.gouv.fr/datasets/mnt-lidar-hd), IGN
@@ -250,3 +273,4 @@ Not faithful: the windows of the castle are those of the city's palaces, not the
 - [Three.js examples](https://threejs.org/examples/), including `physics_rapier_vehicle_controller` and `physics_rapier_character_controller`
 - [Hosting limits](https://developers.cloudflare.com/workers/platform/limits/), Cloudflare
 - Landmark sizes: [elephant](https://francetravelplanner.com/go/loire/nantes/see/grand_elephant.html), [carousel](https://blooloop.com/technology/in-depth/les-machines-de-lile-la-machine/), [yellow crane](https://www.lebonbon.fr/nantes/news/grue-jaune-nantes-restauree-avant-monument-historique/), [Pont Éric-Tabarly](https://structurae.net/fr/ouvrages/pont-eric-tabarly), [courthouse](https://pop.culture.gouv.fr/notice/merimee/ACR0002071), [rings](https://www.levoyageanantes.fr/en/artworks/les-anneaux/), [Passage Pommeraye](https://en.wikipedia.org/wiki/Passage_Pommeraye), [Louis XVI column](https://www.pss-archi.eu/immeubles/FR-44109-1286.html), [Palais de la Bourse](https://www.techno-science.net/fr/definitions/palais-de-la-bourse-nantes)
+- Station: [Chroniques d'architecture](https://chroniques-architecture.com/gare-de-nantes-la-foret-de-rudy-ricciotti/), [Le Moniteur](https://www.lemoniteur.fr/article/rudy-ricciotti-va-poser-un-spectaculaire-batiment-pont-de-160-metres-de-long-sur-la-gare-de-nantes.1494884). Town hall: [Wikipedia](https://fr.wikipedia.org/wiki/H%C3%B4tel_de_ville_de_Nantes), [Nantes Patrimonia](https://patrimonia.nantes.fr/files/live/sites/patrimonia/files/parcours/Parcours_Hotel_de_ville.pdf)

@@ -43,6 +43,8 @@ export function sunAt(hour: number) {
 /** The time of day, and everything it lights. */
 export class Daylight {
   hour: number;
+  /** The clock stands still, but can be moved. */
+  paused = false;
   private ahead = 0; // hours left to skip
   private readonly light = new THREE.DirectionalLight();
   private readonly ambient = new THREE.HemisphereLight(0x6f86c8, 0x4a3a2c);
@@ -51,12 +53,12 @@ export class Daylight {
   private readonly sky: THREE.ShaderMaterial;
   private readonly pictured: THREE.Vector3;
 
-  /** `pictured`: direction to the sun in the picture of the sky. `shadows`: metres around the player, and texels across. `view`: metres. */
-  constructor(scene: THREE.Scene, picture: THREE.Texture, environment: THREE.Texture, pictured: THREE.Vector3, hour: number, shadows: { reach: number; texels: number }, view: number) {
+  /** `pictured`: direction to the sun in the picture of the sky. `shadows`: metres around the player, and texels across. */
+  constructor(scene: THREE.Scene, picture: THREE.Texture, environment: THREE.Texture, pictured: THREE.Vector3, hour: number, shadows: { reach: number; texels: number }) {
     this.scene = scene;
     this.hour = hour;
     this.pictured = pictured;
-    this.fog = scene.fog = new THREE.Fog(0, view * 0.2, view);
+    this.fog = scene.fog = new THREE.Fog(0);
     scene.environment = environment;
 
     const { light } = this;
@@ -79,14 +81,29 @@ export class Daylight {
     return `${Math.floor(minutes / 60)}:${String(minutes % 60).padStart(2, '0')}`;
   }
 
+  /** Metres at which the fog begins, and at which it hides everything. */
+  setFog(near: number, far: number) {
+    Object.assign(this.fog, { near, far });
+  }
+
   skip(hours: number) {
     this.ahead += hours;
+  }
+
+  get skipping() {
+    return this.ahead > 0;
+  }
+
+  /** Go straight to an hour of the day. */
+  set(hour: number) {
+    this.hour = hour;
+    this.ahead = 0;
   }
 
   update(dt: number, focus: THREE.Vector3) {
     const hurried = Math.min(this.ahead, dt / HURRY);
     this.ahead -= hurried;
-    this.hour = (this.hour + dt / HOUR + hurried) % 24;
+    this.hour = (this.hour + (this.paused ? 0 : dt / HOUR) + hurried) % 24;
 
     const sun = sunAt(this.hour);
     const height = THREE.MathUtils.radToDeg(Math.asin(sun.y));

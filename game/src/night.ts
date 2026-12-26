@@ -20,8 +20,9 @@ uniform float dark, homes, shops;
 uniform sampler2D lampMap;
 uniform vec2 lampCentre;
 vec3 lampLight(vec3 place, vec3 facing) {
-  vec4 lamp = texture2D(lampMap, (place.xz - lampCentre) / ${SIZE}.0 + 0.5);
-  if (lamp.r < 0.002) return vec3(0);
+  vec2 spot = (place.xz - lampCentre) / ${SIZE}.0 + 0.5;
+  vec4 lamp = texture2D(lampMap, spot);
+  if (lamp.r < 0.002 || spot != clamp(spot, 0.0, 1.0)) return vec3(0);
   float top = lamp.a / lamp.r;
   float light = max(0.0, dot(facing, vec3(lamp.g, lamp.r * 0.6, lamp.b))) + 0.07 * lamp.r;
   return vec3(0.62, 0.43, 0.235) * light * (1.0 - smoothstep(top - 4.0, top + 2.0, place.y));

@@ -8,12 +8,12 @@ const SMALL = { width: 667, height: 375 };
 
 /** Everything to read or to press is on the screen, and no button covers another one or a text. */
 const TIDY = `(() => {
-  const shown = [...document.querySelectorAll('#playing > .hud:not(.marker):not(.away):not(#fps), #touch button, #stick')]
+  const shown = [...document.querySelectorAll('#playing > .hud:not(.marker):not(.away):not(#fps), #touch button, #stick, #time')]
     .filter((e) => e.offsetParent !== null || getComputedStyle(e).position === 'fixed')
     .filter((e) => e.checkVisibility() && (e.id === 'stick' || e.textContent.trim()) && getComputedStyle(e).opacity !== '0')
     .map((e) => { // of a text, only the letters count
       const range = document.createRange(); range.selectNodeContents(e);
-      const box = (e.matches('button, #stick') ? e : range).getBoundingClientRect();
+      const box = (e.matches('button, #stick, #time') ? e : range).getBoundingClientRect();
       return { name: e.id, box };
     });
   const faults = shown.filter(({ box }) => box.left < 0 || box.top < 0 || box.right > innerWidth || box.bottom > innerHeight).map(({ name }) => name + ' leaves the screen');
@@ -84,10 +84,38 @@ await play(async (page) => {
   console.log(`frame time: ${await page.frameTimes()}`);
   console.log(await page.evaluate('JSON.stringify({ ...renderer.info.render, ...game.city?.stats, ratio: renderer.getPixelRatio() })'));
 
+  await page.press('clock');
+  await page.expect('the clock opens the time of day', '!document.getElementById("time").hidden');
+  await tidy(page, 'choosing the time');
+  const [left, right, middle] = await page.evaluate('(({ left, right, top, bottom }) => [left, right, (top + bottom) / 2])(document.getElementById("hour").getBoundingClientRect())');
+  await page.fingers('touchStart', [(left + right) / 2, middle]);
+  await page.fingers('touchMove', [left + (right - left) * 0.7, middle]);
+  await page.fingers('touchMove', [left + (right - left) * 0.9, middle]);
+  await page.fingers('touchEnd');
+  await page.expect('a finger slides it to the evening', 'daylight.hour > 21.5 && daylight.hour < 23');
+  await page.press('pause');
+  await sleep(600);
+  await page.shot('phone-7-time');
   await page.evaluate('window.hour_ = daylight.hour; 0');
-  await page.press('later');
+  await sleep(600);
+  await page.expect('and holds it there', 'daylight.paused && daylight.hour === hour_');
+  await page.press('pause');
+  await page.evaluate('daylight.set(17); 0');
+  await page.press('clock');
+  await page.expect('the clock closes it', '!daylight.paused && document.getElementById("time").hidden');
+  await page.press('view');
+  await page.until('game.high && game.city.clear === game.city.view', 40000);
+  await sleep(2500);
+  await page.expect('the view button leads to the top of the tower', 'game.focus.y > 125 && document.getElementById("view").hidden');
+  await tidy(page, 'on the tower');
+  await page.watchFrames();
   await sleep(1500);
-  await page.expect('a button makes it one hour later', 'daylight.hour - hour_ > 1 && daylight.hour - hour_ < 1.1');
+  console.log(`frame time up there: ${await page.frameTimes()}`);
+  console.log(await page.evaluate('JSON.stringify({ ...renderer.info.render, ...game.city?.stats, ratio: renderer.getPixelRatio() })'));
+  await page.shot('phone-6-lookout');
+  await page.press('act');
+  await sleep(500);
+  await page.expect('and back to the car', '!game.high && game.driving');
   await page.press('mute');
   await page.expect('another one mutes', 'localStorage.getItem("muted") === "yes" && document.getElementById("mute").classList.contains("off")');
 

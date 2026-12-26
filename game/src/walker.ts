@@ -23,6 +23,7 @@ export class Walker {
   readonly mesh = new THREE.Group();
   readonly body: RAPIER.RigidBody;
   readonly pose: Pose;
+  private readonly world: RAPIER.World;
   private readonly collider: RAPIER.Collider;
   private readonly controller: RAPIER.KinematicCharacterController;
   private readonly velocity = new THREE.Vector3();
@@ -33,6 +34,7 @@ export class Walker {
 
   constructor(world: RAPIER.World, scene: THREE.Scene, x: number, y: number, z: number, heading: number) {
     this.heading = heading;
+    this.world = world;
     this.body = world.createRigidBody(
       RAPIER.RigidBodyDesc.kinematicPositionBased().setTranslation(x, y + WALKER_CENTER, z),
     );
@@ -63,7 +65,7 @@ export class Walker {
     const delta = target.sub(this.velocity).setY(0).clampLength(0, change);
     this.velocity.add(delta);
 
-    if (this.grounded) this.velocity.y = jump ? JUMP_SPEED : -1;
+    if (this.grounded) this.velocity.y = jump && this.onFeet() ? JUMP_SPEED : -1;
     else this.velocity.y -= GRAVITY * dt;
 
     this.controller.computeColliderMovement(this.collider, this.velocity.clone().multiplyScalar(dt));
@@ -82,6 +84,14 @@ export class Walker {
       this.heading += turn * Math.min(1, 14 * dt);
     }
     this.stride += (Math.hypot(moved.x, moved.z) / 0.72) * (Math.PI / 2);
+  }
+
+  /** The controller also feels grounded when it falls along a wall: jumping from there would climb it. */
+  private onFeet() {
+    const slim = RADIUS * 0.7;
+    const reach = WALKER_CENTER - slim + 0.3;
+    return this.world.castShape(this.body.translation(), this.body.rotation(), { x: 0, y: -1, z: 0 }, new RAPIER.Ball(slim), 0, reach, true,
+      undefined, undefined, this.collider) !== null;
   }
 
   /** Leave the world while driving. */

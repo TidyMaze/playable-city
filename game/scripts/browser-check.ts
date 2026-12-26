@@ -46,9 +46,38 @@ await play(async (page) => {
   await page.hold(['KeyT'], 80);
   await sleep(1500);
   await page.expect('T makes it one hour later', 'daylight.hour - hour_ > 1 && daylight.hour - hour_ < 1.1');
+  await page.hold(['KeyH'], 80);
+  await page.press('hour');
+  await page.expect('H opens the time of day, a click in the middle makes it noon', '!document.getElementById("time").hidden && !document.pointerLockElement && Math.abs(daylight.hour - 12) < 0.3');
+  await page.press('pause');
+  await page.evaluate('window.hour_ = daylight.hour; window.height_ = game.focus.y; 0');
+  await page.shot('8-time');
+  await page.hold(['Space'], 80);
+  await sleep(200);
+  await page.expect('the clock stands still, the space bar still jumps', 'daylight.paused && daylight.hour === hour_ && game.focus.y > height_ + 0.1');
+  await page.hold(['KeyH'], 80);
+  await page.expect('H closes it', 'document.getElementById("time").hidden');
   await page.evaluate('daylight.hour = 22; 0');
   await sleep(500);
   await page.shot('5-night');
+
+  await page.evaluate('daylight.hour = 15; window.seconds_ = tour.seconds; window.from_ = game.focus.clone(); 0');
+  await page.hold(['KeyV'], 80);
+  await page.until('game.high && game.city.clear === game.city.view', 40000);
+  await page.expect('V leads to the top of the tower', 'game.focus.y > 125 && document.getElementById("street").textContent.includes("Tour Bretagne")');
+  await sleep(2500); // the fog draws back
+  await page.watchFrames();
+  await sleep(2000);
+  console.log(`frame time up there: ${await page.frameTimes()}`);
+  console.log(await page.evaluate(`JSON.stringify({ ...renderer.info.render, ...game.city?.stats })`));
+  await page.shot('6-lookout');
+  await page.expect('the time of the tour stands still', 'tour.seconds - seconds_ < 1');
+  await page.evaluate('daylight.hour = 22; 0');
+  await sleep(500);
+  await page.shot('7-lookout-night');
+  await page.hold(['KeyV'], 80);
+  await sleep(500);
+  await page.expect('V again leads back', '!game.high && game.focus.distanceTo(from_) < 0.5');
 
   await page.evaluate('window.first_ = tour.progress.next; 0');
   await page.evaluate(goTo(40));
@@ -59,10 +88,10 @@ await play(async (page) => {
   await page.expect('arriving moves on to the next place', 'tour.progress.next === first_ + 1');
   await page.expect('the card names the place', 'document.getElementById("card").innerText.includes(game.city.index.places[first_].name)');
   await page.shot('4-arrival');
-  await page.expect('the hour is kept', 'JSON.parse(localStorage.getItem("nantes")).hour >= 22');
   await page.expect('progress is kept', 'JSON.parse(localStorage.getItem("nantes")).progress.next === first_ + 1');
   await page.evaluate('location.reload()');
   await sleep(500);
   await page.until('typeof game === "object" && !document.getElementById("play").disabled', 20000);
   await page.expect('the menu offers to continue', 'document.getElementById("play").textContent.startsWith("Continue")');
+  await page.expect('the clock is as it was left', 'daylight.paused && daylight.hour === 22');
 }, { menu: true });

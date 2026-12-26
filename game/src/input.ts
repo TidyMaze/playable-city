@@ -51,6 +51,7 @@ export class Input {
       sprint: this.held.has('ShiftLeft') || this.held.has('ShiftRight') || (this.touch?.sprint ?? false),
       use: this.pressed.has('KeyE'),
       recover: this.pressed.has('KeyR'),
+      climb: this.pressed.has('KeyV'),
     };
     this.pressed.clear();
     return input;

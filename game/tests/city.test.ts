@@ -7,6 +7,7 @@ import * as THREE from 'three';
 import RAPIER from '@dimforge/rapier3d-compat';
 import { Game, IDLE, STEP } from '../src/game.ts';
 import { Tour } from '../src/tour.ts';
+import { WALKER_CENTER } from '../src/walker.ts';
 
 const FOLDER = new URL('../public/cities/nantes/', import.meta.url);
 const skip = existsSync(FOLDER) ? false : 'tiles not generated';
@@ -187,6 +188,77 @@ for (const [way, [from, to]] of Object.entries({ down: PASSAGE, up: PASSAGE.toRe
     assert.ok(reached, 'went through the beacon');
   });
 }
+
+test('walks through the station, over the tracks, from square to square', { skip }, async (t) => {
+  const way = [[889.1, -83.4], [890.7, -76.5], [895.5, -55.1], [909.7, 0.2], [920.1, 55.2], [924.9, 76.7], [926.7, 84.5]];
+  const game = await Game.inCity(read);
+  const [[x, z]] = way;
+  const start = new THREE.Vector3(x, 60, z);
+  while (!game.city!.isReady(start)) {
+    game.city!.update(start);
+    await new Promise((done) => setTimeout(done));
+  }
+  game.world.step();
+  const ground = game.world.castRay(new RAPIER.Ray({ x, y: 80, z }, { x: 0, y: -1, z: 0 }), 150, true)!;
+  game.walker.body.setTranslation({ x, y: 81 - ground.timeOfImpact, z }, true);
+  let next = 1;
+  let highest = 0;
+  let i = 0;
+  for (; i < 60 / STEP && next < way.length; i++) {
+    const { x, y, z } = game.focus;
+    if (Math.hypot(way[next][0] - x, way[next][1] - z) < 0.6) next++;
+    else game.step({ ...IDLE, forward: 1 }, Math.atan2(x - way[next][0], z - way[next][1]));
+    highest = Math.max(highest, y);
+    if (i % 10 === 0) await new Promise((done) => setTimeout(done));
+  }
+  t.diagnostic(`${(i * STEP).toFixed(0)} s, up to ${highest.toFixed(1)} m, down to ${game.focus.y.toFixed(1)} m`);
+  assert.equal(next, way.length, `stuck at ${game.focus.x.toFixed(0)}, ${game.focus.z.toFixed(0)}`);
+  assert.ok(highest - game.focus.y > 8, 'went over the tracks');
+});
+
+test('goes up to the lookout, cannot fall off, and comes back', { skip }, async (t) => {
+  const game = await Game.inCity(read);
+  const { lookout } = game.city!.index;
+  const walk = async (seconds: number, input = {}, yaw = 0) => {
+    for (let i = 0; i < seconds / STEP; i++) {
+      game.step({ ...IDLE, ...input }, yaw);
+      if (i % 10 === 0) await new Promise((done) => setTimeout(done));
+    }
+  };
+  const climb = async () => {
+    game.step({ ...IDLE, climb: true }, 0);
+    while (!game.city!.isReady(game.focus)) await walk(0.2);
+  };
+  await walk(1);
+  const start = game.focus.clone();
+  await climb();
+  await walk(1);
+  assert.ok(game.high && !game.driving);
+  assert.ok(Math.abs(game.focus.y - WALKER_CENTER - lookout!.y) < 0.1, `stands on the roof, not ${game.focus.y - WALKER_CENTER - lookout!.y} m above`);
+  let highest = 0;
+  for (let turn = 0; turn < 12; turn++) { // runs and jumps at the rail in every direction
+    for (let i = 0; i < 3 / STEP; i++) {
+      game.step({ ...IDLE, forward: 1, sprint: true, jump: i % 7 === 0 }, (turn * Math.PI) / 6);
+      highest = Math.max(highest, game.focus.y - WALKER_CENTER - lookout!.y);
+      if (i % 10 === 0) await new Promise((done) => setTimeout(done));
+    }
+    assert.ok(game.high && game.focus.y > lookout!.y, `fell off, heading ${turn * 30} degrees`);
+  }
+  t.diagnostic(`jumped ${highest.toFixed(2)} m high`);
+  assert.ok(highest < 1.4, 'jumping at a wall does not climb it');
+  await climb();
+  assert.ok(!game.high && game.focus.distanceTo(start) < 0.1, 'back where it began');
+
+  game.step({ ...IDLE, use: true }, 0);
+  assert.ok(game.driving);
+  await walk(1.5, { forward: 1 });
+  const left = game.focus.clone();
+  await climb();
+  await walk(1);
+  assert.ok(game.high && !game.driving);
+  await climb();
+  assert.ok(game.driving && game.focus.distanceTo(left) < 1, 'back at the wheel, where the car stopped');
+});
 
 test('falling into the river brings the car back to the street', { skip: full }, async () => {
   const game = await driveFrom(354546 - 355500, 6689500 - 6688724, 0);

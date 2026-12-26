@@ -28,7 +28,7 @@ test('lamps and windows are off by day and on by night', () => {
   assert.ok(night.homes.value < 0.1, 'most people sleep');
 });
 
-test('the clock turns, runs past midnight and can skip an hour', () => {
+test('the clock turns, runs past midnight, can skip an hour, be set and stand still', () => {
   const day = at(23.5);
   assert.equal(day.clock, '23:30');
   for (let i = 0; i < 60 * 60; i++) day.update(1 / 60, HERE);
@@ -36,6 +36,14 @@ test('the clock turns, runs past midnight and can skip an hour', () => {
   day.skip(1);
   for (let i = 0; i < 2 * 60; i++) day.update(1 / 60, HERE);
   assert.ok(day.hour > 1.5 && day.hour < 1.6);
+  day.paused = true;
+  day.set(18.25);
+  for (let i = 0; i < 2 * 60; i++) day.update(1 / 60, HERE);
+  assert.equal(day.clock, '18:15', 'stands still');
+  day.skip(1);
+  assert.ok(day.skipping);
+  for (let i = 0; i < 2 * 60; i++) day.update(1 / 60, HERE);
+  assert.ok(!day.skipping && Math.abs(day.hour - 19.25) < 0.001, 'an hour can be skipped all the same');
 });
 
 const TILE = new URL('../public/cities/nantes/-2_-2.glb.gz', import.meta.url); // around Place Royale
