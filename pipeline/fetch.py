@@ -39,6 +39,10 @@ def _wfs(**params) -> dict:
     return json.loads(_get("https://data.geopf.fr/wfs/ows", base | params))
 
 
+def on_disk(layer: str, x: int, y: int) -> bool:
+    return (CACHE / layer / f"{x}_{y}.json.gz").exists()
+
+
 def features(layer: str, x: int, y: int) -> list[dict]:
     """BD TOPO features touching the cell whose south-west corner is (x, y)."""
     path = CACHE / layer / f"{x}_{y}.json.gz"

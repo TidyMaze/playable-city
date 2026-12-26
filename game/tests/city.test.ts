@@ -306,6 +306,24 @@ test('goes straight to every sight, with the car close by', { skip }, async (t) 
   assert.deepEqual(faults, []);
 });
 
+// Road altitudes are metres too high here, far from any bridge: the ground must not follow them.
+test('Place Maréchal-Foch is level', { skip }, async (t) => {
+  const game = await Game.inCity(read);
+  const heights: number[] = [];
+  for (const [east, north] of [[355836, 6689790], [355842, 6689796], [355848, 6689790], [355858, 6689798], [355866, 6689797], [355872, 6689790]]) {
+    const point = new THREE.Vector3(east - 355500, 60, 6689500 - north);
+    while (!game.city!.isReady(point)) {
+      game.city!.update(point);
+      await new Promise((done) => setTimeout(done));
+    }
+    game.world.step(); // registers the new colliders for the query
+    heights.push(60 - game.world.castRay(new RAPIER.Ray(point, { x: 0, y: -1, z: 0 }), 100, true)!.timeOfImpact);
+  }
+  const spread = Math.max(...heights) - Math.min(...heights);
+  t.diagnostic(`${heights.map((y) => y.toFixed(1)).join(' ')} m`);
+  assert.ok(spread < 0.8, `${spread.toFixed(1)} m between the highest and the lowest point`);
+});
+
 test('falling into the river brings the car back to the street', { skip: full }, async () => {
   const game = await driveFrom(354546 - 355500, 6689500 - 6688724, 0);
   const point = game.car.pose.position.clone();

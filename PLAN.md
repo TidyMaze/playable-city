@@ -268,7 +268,17 @@ Not faithful: the hall is empty of shops and ticket gates, the town hall cannot 
 **Straight to a place** (26 December 2026), on the owner's request. G (a button on a phone) opens the list of the 26 landmarks and of the top of the Tour Bretagne. One click and the player stands in front, facing it, with the car parked beside, or as near as there is level room. `sights` in the city file says where to stand. The current leg of the tour starts again from there, so its records stay honest. A test goes to all of them: right height, car within 22 m, free way ahead.
 
 - Found on the imitated phone: the finger that opened the list also pressed the place that appeared under it.
-- Known flaw, older than this: the surveyed altitude of the streets around Place Maréchal-Foch is 3 to 4 m too high, and the ground follows it. The west half of the square is a bump of 2 to 3 m.
+
+**Flat where the city is flat** (26 December 2026). Place Maréchal-Foch had a bump of 2 to 3 m. The ground is raised to the altitude of the roads, because the bare-earth survey removes the earth behind bridge abutments, but this applied to every road, and IGN's road altitudes are often metres too high.
+
+- Check with a third measure, the LiDAR height above ground: on the 52 raised points of the square it sees nothing above the surveyed ground, where the roads claim 1.6 to 4.3 m. Within 5 m of a road bridge it agrees with the roads on 22% of the points, beyond 20 m on 2%, which is noise.
+- Road altitudes now count in full up to 8 m from a road bridge. Further away, what they add shrinks by 10 cm per metre. A first version stopped short at 20 m and left ramps of up to 70% behind some bridges.
+- 89 hectares of the city went down by more than 0.5 m, 10 of them by more than 3 m. The ground at the 541 ends of bridge sections did not move, and neighbouring tiles still agree at the border.
+
+| Stretches of 3 m of drivable road steeper than 25% | Before | After |
+|---|---|---|
+| Within 30 m of a road bridge | 151 | 154 |
+| Everywhere else | 427 | 106 |
 
 ## Sources
 

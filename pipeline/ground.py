@@ -3,7 +3,8 @@
 import numpy as np
 import shapely
 
-from fetch import GRID, MARGIN
+import fetch
+from fetch import CELL, GRID, MARGIN
 from mesh import ASPHALT, CONCRETE, GRASS, GRAVEL, RUBBLE, SETTS, SLABS, Mesh, polygons, surface, triangulate
 
 TILE = 250
@@ -13,6 +14,9 @@ PARAPET = 0.35  # solid part of the railing, which is 1 m high
 RAIL = surface(CONCRETE, 0x5E686B)
 TRUSTED = 1.0  # the ground survey wins over road altitudes up to this difference
 BANK = 18  # metres from a road to the foot of its embankment
+ABUTMENT = 8  # metres from a bridge where road altitudes count in full
+RAMP = 0.1  # further away, what they add to the ground shrinks by this much per metre
+HIGHEST = 12  # metres, the most they may add
 
 PAVEMENT = 4  # metres on each side of a street
 
@@ -45,21 +49,24 @@ class Terrain:
         self._slope()
 
     def _embankments(self, heights: np.ndarray, roads: list[dict]) -> np.ndarray:
-        """The bare-earth survey removes bridge abutments. Raise the ground to the surveyed altitude of the roads there."""
+        """The bare-earth survey removes bridge abutments. Raise the ground to the surveyed altitude of the roads there.
+
+        Only there: elsewhere the survey is right, and road altitudes are often metres too high."""
         points = []
+        bridges = self._bridges() if roads else []
         for feature in roads:
             line = shapely.geometry.shape(feature["geometry"])
             if level(feature) == 0 and line.has_z:
                 along = shapely.line_interpolate_point(line, np.arange(0, line.length, 4))
                 points.append(shapely.get_coordinates(along, include_z=True))
         raised = np.zeros_like(heights)
-        if not points:
+        if not points or not bridges:
             return raised
         points = np.concatenate(points)
         points = points[points[:, 2] > -100]  # -1000 means unknown
         self.heights = heights
         missing = points[:, 2] - self._sample(heights, points[:, :2]) - TRUSTED
-        missing = np.where((missing > 0) & (missing < 12), missing, 0)
+        missing = np.where((missing > 0) & (missing < HIGHEST), missing, 0)
 
         rows, columns = np.indices(heights.shape)
         lattice = shapely.points(self.x + columns.ravel() * GRID, self.y + rows.ravel() * GRID)
@@ -67,7 +74,18 @@ class Terrain:
         (which, nearest), distance = shapely.STRtree(shapely.points(points[:, :2])).query_nearest(
             lattice, max_distance=BANK, return_distance=True, all_matches=False)
         raised.ravel()[which] = missing[nearest] * np.clip((BANK - distance) / (BANK - 7), 0, 1)
-        return raised
+
+        away = np.full(len(lattice), np.inf)
+        (close, _), distance = shapely.STRtree(bridges).query_nearest(lattice, max_distance=ABUTMENT + HIGHEST / RAMP, return_distance=True, all_matches=False)
+        away[close] = distance
+        return np.maximum(0, raised - RAMP * np.maximum(0, away - ABUTMENT).reshape(raised.shape))
+
+    def _bridges(self) -> list[shapely.Geometry]:
+        """Road bridges of this cell and of those around it: ramps cross the border. Cells outside the city are not on disk, and not needed."""
+        x, y = self.x + MARGIN, self.y + MARGIN
+        around = [(x + i * CELL, y + j * CELL) for i in (-1, 0, 1) for j in (-1, 0, 1)]
+        return [shapely.force_2d(shapely.geometry.shape(f["geometry"])) for cell in around if fetch.on_disk("troncon_de_route", *cell)
+                for f in fetch.features("troncon_de_route", *cell) if level(f) > 0 and not f["properties"]["fictif"]]
 
     def flatten(self, places: list[list[float]]):
         """Level the ground around each place: its centre, a point ahead, half its length and width, and its altitude."""
