@@ -213,6 +213,8 @@ Not modelled: the underground part of the memorial, the inside of the Lieu Uniqu
 - Lamps are placed by rule (road width, footpaths near buildings, paved squares), not surveyed. Windows light up room by room, by the hour.
 - Compared with photos and redone: château, cathedral, Place Royale fountain, LU tower, roof and sign of the Passage Pommeraye, elephant.
 
+Published on GitHub Pages the same day: https://tidymaze.github.io/playable-city/ (233 MB, for a limit of 1 GB).
+
 Known gaps: some squares have patches of bare concrete (Place du Bouffay); large esplanades stay dark at night; the works are evocations, not copies.
 
 ## Sources
