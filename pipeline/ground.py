@@ -4,19 +4,15 @@ import numpy as np
 import shapely
 
 import fetch
-from fetch import CELL, GRID, MARGIN
+from fetch import GRID, MARGIN
 from mesh import ASPHALT, CONCRETE, GRASS, GRAVEL, RUBBLE, SETTS, SLABS, Mesh, polygons, surface, triangulate
+from streets import drivable, level, levelled, pedestrian, width
 
 TILE = 250
 CURB = 0.12  # everything but roads and water stands this much higher
 DECK = 0.8  # bridge thickness
 PARAPET = 0.35  # solid part of the railing, which is 1 m high
 RAIL = surface(CONCRETE, 0x5E686B)
-TRUSTED = 1.0  # the ground survey wins over road altitudes up to this difference
-BANK = 18  # metres from a road to the foot of its embankment
-ABUTMENT = 8  # metres from a bridge where road altitudes count in full
-RAMP = 0.1  # further away, what they add to the ground shrinks by this much per metre
-HIGHEST = 12  # metres, the most they may add
 
 PAVEMENT = 4  # metres on each side of a street
 
@@ -40,52 +36,17 @@ LOW = ("road", "street")  # at road level; everything else but water stands on t
 class Terrain:
     """Heights of one cell, interpolated between lattice points."""
 
-    def __init__(self, heights: np.ndarray, x: int, y: int, roads: list[dict] = ()):
+    def __init__(self, x: int, y: int):
         self.x, self.y = x - MARGIN, y - MARGIN
         # Water is level: the lowest ground within 15 m, so it does not climb the banks.
-        around = np.lib.stride_tricks.sliding_window_view(np.pad(heights, 3, mode="edge"), (7, 7))
+        around = np.lib.stride_tricks.sliding_window_view(np.pad(fetch.terrain(x, y), 3, mode="edge"), (7, 7))
         self.waters = around.min((2, 3))
-        self.heights = heights + self._embankments(heights, roads)
+        self.heights, self.decks, self.parts = levelled(x, y)
         self._slope()
 
-    def _embankments(self, heights: np.ndarray, roads: list[dict]) -> np.ndarray:
-        """The bare-earth survey removes bridge abutments. Raise the ground to the surveyed altitude of the roads there.
-
-        Only there: elsewhere the survey is right, and road altitudes are often metres too high."""
-        points = []
-        bridges = self._bridges() if roads else []
-        for feature in roads:
-            line = shapely.geometry.shape(feature["geometry"])
-            if level(feature) == 0 and line.has_z:
-                along = shapely.line_interpolate_point(line, np.arange(0, line.length, 4))
-                points.append(shapely.get_coordinates(along, include_z=True))
-        raised = np.zeros_like(heights)
-        if not points or not bridges:
-            return raised
-        points = np.concatenate(points)
-        points = points[points[:, 2] > -100]  # -1000 means unknown
-        self.heights = heights
-        missing = points[:, 2] - self._sample(heights, points[:, :2]) - TRUSTED
-        missing = np.where((missing > 0) & (missing < HIGHEST), missing, 0)
-
-        rows, columns = np.indices(heights.shape)
-        lattice = shapely.points(self.x + columns.ravel() * GRID, self.y + rows.ravel() * GRID)
-        # The nearest road decides, so a road passing under the bridge keeps its own level.
-        (which, nearest), distance = shapely.STRtree(shapely.points(points[:, :2])).query_nearest(
-            lattice, max_distance=BANK, return_distance=True, all_matches=False)
-        raised.ravel()[which] = missing[nearest] * np.clip((BANK - distance) / (BANK - 7), 0, 1)
-
-        away = np.full(len(lattice), np.inf)
-        (close, _), distance = shapely.STRtree(bridges).query_nearest(lattice, max_distance=ABUTMENT + HIGHEST / RAMP, return_distance=True, all_matches=False)
-        away[close] = distance
-        return np.maximum(0, raised - RAMP * np.maximum(0, away - ABUTMENT).reshape(raised.shape))
-
-    def _bridges(self) -> list[shapely.Geometry]:
-        """Road bridges of this cell and of those around it: ramps cross the border. Cells outside the city are not on disk, and not needed."""
-        x, y = self.x + MARGIN, self.y + MARGIN
-        around = [(x + i * CELL, y + j * CELL) for i in (-1, 0, 1) for j in (-1, 0, 1)]
-        return [shapely.force_2d(shapely.geometry.shape(f["geometry"])) for cell in around if fetch.on_disk("troncon_de_route", *cell)
-                for f in fetch.features("troncon_de_route", *cell) if level(f) > 0 and not f["properties"]["fictif"]]
+    def split(self, roads: list[dict]) -> list[dict]:
+        """The same roads, with those on which a bridge goes on cut in parts."""
+        return [part for road in roads for part in self.parts.get(road["properties"]["cleabs"], [road])]
 
     def flatten(self, places: list[list[float]]):
         """Level the ground around each place: its centre, a point ahead, half its length and width, and its altitude."""
@@ -122,23 +83,6 @@ class Terrain:
     def normal(self, points: np.ndarray) -> np.ndarray:
         normal = self._sample(self.slopes, points)
         return normal / np.linalg.norm(normal, axis=-1, keepdims=True)
-
-
-def drivable(road: dict) -> bool:
-    return road["acces_vehicule_leger"] != "Physiquement impossible" and road["nature"] not in ("Sentier", "Escalier", "Chemin")
-
-
-def width(road: dict) -> float:
-    return max(road["largeur_de_chaussee"] or 4, 3) if drivable(road) else 2
-
-
-def level(feature: dict) -> int:
-    value = feature["properties"].get("position_par_rapport_au_sol") or "0"
-    return int(value) if value.lstrip("-").isdigit() else 0
-
-
-def pedestrian(road: dict) -> bool:
-    return road["acces_vehicule_leger"] == "Restreint aux ayants droit"
 
 
 def surfaces(roads: list[dict], waters: list[dict], lawns: shapely.Geometry, paved: shapely.Geometry,
@@ -304,7 +248,7 @@ def curb_edges(polygon: shapely.Polygon, square: np.ndarray) -> list[np.ndarray]
 
 
 def raised_lines(terrain: Terrain, roads: list[dict]) -> list[tuple[dict, np.ndarray]]:
-    """Centre lines of raised roads with a point at least every 5 m, at their surveyed altitude, joined to the ground where they meet a ground road."""
+    """Centre lines of raised roads with a point at least every 5 m, at the altitude found with the streets they join, or surveyed."""
     on_ground = [shapely.get_coordinates(shapely.geometry.shape(f["geometry"])) for f in roads if level(f) == 0]
     landings = {tuple(np.round(line[k], 1)) for line in on_ground for k in (0, -1)}
     found = []
@@ -317,16 +261,20 @@ def raised_lines(terrain: Terrain, roads: list[dict]) -> list[tuple[dict, np.nda
         if len(line) < 2:
             continue
         along = np.append(0, np.cumsum(np.linalg.norm(np.diff(line[:, :2], axis=0), axis=1)))
-        ground = terrain.height(line[:, :2])
-        if line[:, 2].min() < -100:  # unknown altitude: straight from end to end
-            line[:, 2] = np.interp(along, [0, along[-1]], [ground[0], ground[-1]])
-        shift = [ground[k] - line[k, 2] if tuple(np.round(line[k, :2], 1)) in landings else 0 for k in (0, -1)]
-        # An end far from the ground is a data error or another structure: leave it.
-        shift = [s if abs(s) < 3 else 0 for s in shift]
-        line[:, 2] += np.interp(along, [0, along[-1]], shift)
         extra = np.arange(5, along[-1], 5)
         every = np.sort(np.append(along, extra[np.abs(extra[:, None] - along).min(1) > 1]))
-        found.append((feature, np.column_stack([np.interp(every, along, line[:, k]) for k in range(3)])))
+        deck = terrain.decks.get(feature["properties"]["cleabs"])
+        if deck is not None:
+            height = np.interp(every, *deck.T)
+        else:  # for walkers only
+            ground = terrain.height(line[:, :2])
+            if line[:, 2].min() < -100:  # unknown altitude: straight from end to end
+                line[:, 2] = np.interp(along, [0, along[-1]], [ground[0], ground[-1]])
+            shift = [ground[k] - line[k, 2] if tuple(np.round(line[k, :2], 1)) in landings else 0 for k in (0, -1)]
+            # An end far from the ground is a data error or another structure: leave it.
+            shift = [s if abs(s) < 3 else 0 for s in shift]
+            height = np.interp(every, along, line[:, 2] + np.interp(along, [0, along[-1]], shift))
+        found.append((feature, np.column_stack([*(np.interp(every, along, line[:, k]) for k in range(2)), height])))
     return found
 
 

@@ -280,6 +280,20 @@ Not faithful: the hall is empty of shops and ticket gates, the town hall cannot 
 | Within 30 m of a road bridge | 151 | 154 |
 | Everywhere else | 427 | 106 |
 
+**Streets smooth and level** (26 December 2026), on the owner's request. Streets were draped over the surveyed ground, whose points are 5 m apart: they undulated, and tilted wherever a bank, a quay or a moat begins within a few metres. Now the ground gives way to the streets (`streets.py`): a least-squares fit moves the ground points near them so that each street is smooth along its way and level across, and otherwise stays as surveyed. Waves shorter than about 60 m go, hills stay. Pavements are level with the street, and the bank to the natural ground takes the next 8 m.
+
+- What goes straight on through a junction is one street, so there is no fold at each corner. Bridges belong to the same profile. Between 366 bridge ends and what they meet, 17 steps were higher than 1 m; none is higher than 20 cm now.
+- A first version made it worse under bridges: where a street passes right beside the end of a bridge, ground points 5 m apart cannot follow both, so the street below was pulled up and the deck down. The bridge now goes on over the first metres of the street it leads to, and under a bridge the ground survey always wins over IGN's road altitude, which is sometimes that of the bridge.
+
+| Whole city | Before | After |
+|---|---|---|
+| Bump or dip of more than 10 cm over 10 m of street | 5.7% | 0.4% |
+| Sideways tilt of more than 6% | 7.4% | 0.2% |
+| Folds of more than 40 cm over 10 m at a bridge end | 227 of 366 | 15 of 478 |
+| Streets under a bridge with less than 1.8 m of headroom | 59 of 198 | 20 of 198 |
+
+Not solved: those 20 low passages. One border between two cells, near a slip road, differs by 1.8 cm.
+
 ## Sources
 
 - [BD TOPO](https://www.data.gouv.fr/datasets/bd-topo-r) and [LiDAR HD terrain model](https://www.data.gouv.fr/datasets/mnt-lidar-hd), IGN

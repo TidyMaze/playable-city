@@ -49,7 +49,8 @@ def build_cell(x: int, y: int, wanted: list[tuple[int, int]], origin: tuple[int,
              if not f["properties"]["fictif"] and not yard.contains(shapely.force_2d(shapely.geometry.shape(f["geometry"])))]
     waters = fetch.features("surface_hydrographique", x, y)
     tracks = rails.tracks(fetch.features("troncon_de_voie_ferree", x, y))
-    terrain = Terrain(fetch.terrain(x, y), x, y, roads)
+    terrain = Terrain(x, y)
+    roads = terrain.split(roads)
     terrain.flatten(monuments.levels(special))
     lines = [shapely.force_2d(shapely.geometry.shape(f["geometry"])) for f in roads]
     streets = shapely.STRtree([line for line, f in zip(lines, roads) if level(f) == 0])
@@ -121,7 +122,7 @@ def find_spawn(point: list[int], origin: tuple[int, int]) -> dict:
     line = min((shapely.force_2d(shapely.geometry.shape(f["geometry"])) for f in roads), key=shapely.Point(point).distance)
     at = np.clip(line.project(shapely.Point(point)), 8, line.length - 8)
     here, ahead = (shapely.get_coordinates(line.interpolate(at + d))[0] for d in (0, 3))
-    height = Terrain(fetch.terrain(x, y), x, y, network).height(here)
+    height = Terrain(x, y).height(here)
     east, north = ahead - here
     return {"x": round(here[0] - origin[0], 2), "y": round(float(height), 2), "z": round(origin[1] - here[1], 2),
             "heading": round(float(np.arctan2(-east, north)), 3)}
@@ -133,7 +134,7 @@ def find_places(places: list[dict], origin: tuple[int, int]) -> list[dict]:
     for place in places:
         east, north = place["at"]
         x, y = (int(v // CELL * CELL) for v in (east, north))
-        height = Terrain(fetch.terrain(x, y), x, y, []).height(np.array([east, north]))
+        height = Terrain(x, y).height(np.array([east, north]))
         found.append({"name": place["name"], "about": place["about"], "foot": place.get("foot", False),
                       "x": round(east - origin[0], 1), "y": round(float(height), 1), "z": round(origin[1] - north, 1)})
     return found
@@ -145,10 +146,19 @@ def find_sight(place: dict, origin: tuple[int, int]) -> dict:
     x, y = (int(v // CELL * CELL) for v in (east, north))
     height = place.get("altitude")
     if height is None:
-        network = [f for f in fetch.features("troncon_de_route", x, y) if not f["properties"]["fictif"]]
-        height = round(float(Terrain(fetch.terrain(x, y), x, y, network).height(np.array([east, north]))), 1)
+        height = round(float(Terrain(x, y).height(np.array([east, north]))), 1)
     return {"name": place["name"], "x": round(east - origin[0], 1), "y": height, "z": round(origin[1] - north, 1),
             "heading": round(float(np.arctan2(-ahead[0], ahead[1])), 3)}
+
+
+def choose(config: dict) -> dict:
+    """The start and the places. The ground there depends on the cells around: they must be on disk."""
+    origin = tuple(config["origin"])
+    chosen = {"spawn": find_spawn(config["spawn"], origin), "places": find_places(config["places"], origin),
+              "sights": [find_sight(place, origin) for place in config.get("sights", [])]}
+    if "lookout" in config:
+        chosen["lookout"] = find_sight(config["lookout"], origin)
+    return chosen
 
 
 def main():
@@ -161,13 +171,9 @@ def main():
     origin = tuple(config["origin"])
 
     output = ROOT / "game" / "public" / "cities" / options.city
-    chosen = {"spawn": find_spawn(config["spawn"], origin), "places": find_places(config["places"], origin),
-              "sights": [find_sight(place, origin) for place in config.get("sights", [])]}
-    if "lookout" in config:
-        chosen["lookout"] = find_sight(config["lookout"], origin)
     if options.index:
         index = json.loads((output / "index.json").read_text(encoding="utf-8"))
-        (output / "index.json").write_text(json.dumps(index | chosen), encoding="utf-8")
+        (output / "index.json").write_text(json.dumps(index | choose(config)), encoding="utf-8")
         return
 
     if options.full:
@@ -193,6 +199,7 @@ def main():
     chunks = [(cell, tiles[i:i + size]) for cell, tiles in cells.items() for i in range(0, len(tiles), size)]
     with ProcessPoolExecutor(min(len(chunks), max(1, (os.cpu_count() or 4) - 4))) as pool:
         jobs = [pool.submit(build_cell, *cell, tiles, origin, output, listed, config.get("landmarks", {})) for cell, tiles in chunks]
+        chosen = choose(config)  # meanwhile
         results = [job.result() for job in jobs]
         for count, _ in results:
             for key, value in count.items():

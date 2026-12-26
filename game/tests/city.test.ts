@@ -306,18 +306,50 @@ test('goes straight to every sight, with the car close by', { skip }, async (t) 
   assert.deepEqual(faults, []);
 });
 
+/** Altitude of what a ray from above meets first at a Lambert-93 position. */
+async function groundAt(game: Game, east: number, north: number, from = 60) {
+  const point = new THREE.Vector3(east - 355500, from, 6689500 - north);
+  while (!game.city!.isReady(point)) {
+    game.city!.update(point);
+    await new Promise((done) => setTimeout(done));
+  }
+  game.world.step(); // registers the new colliders for the query
+  return from - game.world.castRay(new RAPIER.Ray(point, { x: 0, y: -1, z: 0 }), 100, true)!.timeOfImpact;
+}
+
+// The street below passes right beside the end of the bridge, where the ground cannot follow both.
+test('there is room to drive under bridges', { skip: full }, async (t) => {
+  const game = await Game.inCity(read);
+  for (const [east, north] of [[354473.2, 6695292.9], [355611.2, 6690918.2], [357910.5, 6685720.8]]) {
+    const deck = await groundAt(game, east, north);
+    const room = deck - 0.8 - (await groundAt(game, east, north, deck - 0.9)); // a deck is 0.8 m thick
+    t.diagnostic(`${room.toFixed(1)} m`);
+    assert.ok(room > 2.5, `${room.toFixed(1)} m under the bridge at ${east} ${north}`);
+  }
+});
+
+// Both sides of the roadway, where the surveyed ground tilts by 36 to 75% because it falls to a quay, a moat or the street below.
+test('streets are level from side to side', { skip }, async (t) => {
+  const game = await Game.inCity(read);
+  for (const [name, left, right] of [
+    ['Rue Prémion', [355848.2, 6689549.8], [355849.1, 6689546.5]],
+    ['near Quai Malakoff', [356532.3, 6689088.5], [356534.8, 6689090.8]],
+    ['near Allée Baco', [356087.1, 6689340.2], [356085, 6689339.1]],
+    ["Allée de l'Ancienne Usine Électrique", [354240.3, 6689200.4], [354242.7, 6689200.6]],
+    ['Parc des Chantiers', [354304.3, 6688400.1], [354304.9, 6688403.4]],
+  ] as [string, [number, number], [number, number]][]) {
+    const tilt = Math.abs((await groundAt(game, ...left)) - (await groundAt(game, ...right))) / Math.hypot(left[0] - right[0], left[1] - right[1]);
+    t.diagnostic(`${name}: ${(tilt * 100).toFixed(1)}%`);
+    assert.ok(tilt < 0.08, `${name} tilts by ${(tilt * 100).toFixed(0)}%`);
+  }
+});
+
 // Road altitudes are metres too high here, far from any bridge: the ground must not follow them.
 test('Place Maréchal-Foch is level', { skip }, async (t) => {
   const game = await Game.inCity(read);
   const heights: number[] = [];
   for (const [east, north] of [[355836, 6689790], [355842, 6689796], [355848, 6689790], [355858, 6689798], [355866, 6689797], [355872, 6689790]]) {
-    const point = new THREE.Vector3(east - 355500, 60, 6689500 - north);
-    while (!game.city!.isReady(point)) {
-      game.city!.update(point);
-      await new Promise((done) => setTimeout(done));
-    }
-    game.world.step(); // registers the new colliders for the query
-    heights.push(60 - game.world.castRay(new RAPIER.Ray(point, { x: 0, y: -1, z: 0 }), 100, true)!.timeOfImpact);
+    heights.push(await groundAt(game, east, north));
   }
   const spread = Math.max(...heights) - Math.min(...heights);
   t.diagnostic(`${heights.map((y) => y.toFixed(1)).join(' ')} m`);

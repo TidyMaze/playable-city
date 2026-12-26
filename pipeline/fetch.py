@@ -40,7 +40,7 @@ def _wfs(**params) -> dict:
 
 
 def on_disk(layer: str, x: int, y: int) -> bool:
-    return (CACHE / layer / f"{x}_{y}.json.gz").exists()
+    return any((CACHE / layer / f"{x}_{y}{ending}").exists() for ending in (".json.gz", ".npy"))
 
 
 def features(layer: str, x: int, y: int) -> list[dict]:
