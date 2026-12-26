@@ -20,6 +20,7 @@ import landmarks
 import lighting
 import monuments
 import passage
+import rails
 from buildings import Block, add_building
 from fetch import CELL
 from ground import TILE, Terrain, add_bridges, add_ground, add_paint, drivable, level, surfaces
@@ -47,6 +48,7 @@ def build_cell(x: int, y: int, wanted: list[tuple[int, int]], origin: tuple[int,
     roads = [f for f in fetch.features("troncon_de_route", x, y)
              if not f["properties"]["fictif"] and not yard.contains(shapely.force_2d(shapely.geometry.shape(f["geometry"])))]
     waters = fetch.features("surface_hydrographique", x, y)
+    tracks = rails.tracks(fetch.features("troncon_de_voie_ferree", x, y))
     terrain = Terrain(fetch.terrain(x, y), x, y, roads)
     terrain.flatten(monuments.levels(special))
     lines = [shapely.force_2d(shapely.geometry.shape(f["geometry"])) for f in roads]
@@ -54,12 +56,12 @@ def build_cell(x: int, y: int, wanted: list[tuple[int, int]], origin: tuple[int,
     block = Block(fetch.features("batiment", x, y), terrain, streets, fetch.photo(x, y), x, y, monuments.cuts(special))
     near = shapely.box(x - TILE, y - TILE, x + CELL + TILE, y + CELL + TILE)
     dug = shapely.union_all([passage.dug(place, block.removed) for place in monuments.spots(special, "passage") if near.contains(shapely.Point(place[:2]))])
-    areas = surfaces(roads, waters, greenery.lawns(x, y), block.paved(), dug, monuments.laid(special))
+    areas = surfaces(roads, waters, greenery.lawns(x, y), block.paved(), dug, monuments.laid(special) | {"ballast": rails.bed(tracks)})
 
     by_tile: dict[tuple[int, int], list] = {}
     for building in block.buildings:
         by_tile.setdefault(tuple(int(v // TILE * TILE) for v in building.corner), []).append(building)
-    trunks = shapely.union_all([areas["road"], areas["street"], areas["water"], monuments.clearings(special), *(b.footprint for b in block.buildings)])
+    trunks = shapely.union_all([areas["road"], areas["street"], areas["water"], areas["ballast"], monuments.clearings(special), *(b.footprint for b in block.buildings)])
     trees = np.concatenate([greenery.trees(x, y, listed, trunks), monuments.planted(special)])
 
     lamps = lighting.lights(terrain, roads, areas, block, special)
@@ -71,6 +73,7 @@ def build_cell(x: int, y: int, wanted: list[tuple[int, int]], origin: tuple[int,
         add_ground(mesh, terrain, areas, *corner)
         add_bridges(mesh, terrain, roads, *corner)
         add_paint(mesh, terrain, roads, *corner)
+        rails.add_rails(mesh, terrain, tracks, areas["ballast"], *corner)
         for building in by_tile.get(corner, []):
             if building.name in special:
                 landmarks.SHAPES[special[building.name]](mesh, terrain, building, block)
@@ -136,6 +139,13 @@ def find_places(places: list[dict], origin: tuple[int, int]) -> list[dict]:
     return found
 
 
+def find_lookout(place: dict, origin: tuple[int, int]) -> dict:
+    """Where the shortcut leads. `y` is the floor there, the heading as in find_spawn."""
+    (east, north), ahead = place["at"], np.subtract(place["facing"], place["at"])
+    return {"name": place["name"], "x": round(east - origin[0], 1), "y": place["altitude"], "z": round(origin[1] - north, 1),
+            "heading": round(float(np.arctan2(-ahead[0], ahead[1])), 3)}
+
+
 def main():
     parser = argparse.ArgumentParser()
     parser.add_argument("city")
@@ -147,6 +157,8 @@ def main():
 
     output = ROOT / "game" / "public" / "cities" / options.city
     chosen = {"spawn": find_spawn(config["spawn"], origin), "places": find_places(config["places"], origin)}
+    if "lookout" in config:
+        chosen["lookout"] = find_lookout(config["lookout"], origin)
     if options.index:
         index = json.loads((output / "index.json").read_text(encoding="utf-8"))
         (output / "index.json").write_text(json.dumps(index | chosen), encoding="utf-8")

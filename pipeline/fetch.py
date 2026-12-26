@@ -18,7 +18,7 @@ GRID = 5  # metres between terrain samples
 MARGIN = 20  # metres fetched around a cell, so neighbouring cells agree at the border
 PAGE = 5000  # server limit
 
-LAYERS = ("batiment", "troncon_de_route", "surface_hydrographique")
+LAYERS = ("batiment", "troncon_de_route", "surface_hydrographique", "troncon_de_voie_ferree")
 
 
 def _get(url: str, params: dict) -> bytes:

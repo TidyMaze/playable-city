@@ -48,6 +48,28 @@ def block(mesh: Mesh, ring: np.ndarray, base: float, top: float, cover: Surface,
         mesh.add(np.concatenate([roof[:, ::-1], np.full((*roof.shape[:-1], 1), base)], -1), cover)
 
 
+def slab(mesh: Mesh, shape: shapely.Polygon, low: float, high: float, cover: Surface, lid: Surface | None = None):
+    """A level plate of any outline, closed on both sides. Holes go right through."""
+    face = triangulate(shape)
+    mesh.add(np.concatenate([face, np.full((*face.shape[:-1], 1), high)], -1), lid or cover)
+    mesh.add(np.concatenate([face[:, ::-1], np.full((*face.shape[:-1], 1), low)], -1), cover)
+    shape = shapely.geometry.polygon.orient(shape)
+    for ring in (shape.exterior, *shape.interiors):
+        points = shapely.get_coordinates(ring)
+        a, b = points[:-1], points[1:]
+        mesh.quads(lift(a, low), lift(b, low), lift(b, high), lift(a, high), cover)
+
+
+def lace(shape: shapely.Polygon, size: float, bar: float, seed=7) -> shapely.Geometry:
+    """A shape pierced with rounded holes of about this size, which leave irregular bars between them."""
+    west, south, east, north = shape.bounds
+    grid = np.stack(np.meshgrid(np.arange(west, east + size, size), np.arange(south, north + size, size)), -1).reshape(-1, 2)
+    points = grid + np.random.default_rng(seed).uniform(-0.4, 0.4, grid.shape) * size
+    cells = shapely.intersection(shapely.get_parts(shapely.voronoi_polygons(shapely.multipoints(points))), shape.buffer(-bar / 2, join_style="mitre"))
+    holes = shapely.buffer(shapely.buffer(cells, -bar / 2 - size * 0.18, quad_segs=2), size * 0.18, quad_segs=2)
+    return shape.difference(shapely.union_all(shapely.simplify(holes, size * 0.03)))
+
+
 def prism(mesh: Mesh, frame: Frame, shape: shapely.Polygon, v0: float, v1: float, cover: Surface):
     """A shape drawn on an upright plane, as (u, altitude), given a thickness from v0 to v1. Holes go right through."""
     face = triangulate(shape)
@@ -130,6 +152,17 @@ def beam(mesh: Mesh, a, b, size: float, cover: Surface):
     tube(mesh, [a, b], size / 2 ** 0.5, cover, 4)
 
 
+def railing(mesh: Mesh, path, heights, cover: Surface, size=0.06, spacing=2.4):
+    """Bars at these heights along a line of points, on posts."""
+    for a, b in zip(np.array(path, float)[:-1], np.array(path, float)[1:]):
+        for height in heights:
+            beam(mesh, a + [0, 0, height], b + [0, 0, height], size, cover)
+        count = max(1, round(np.linalg.norm(b - a) / spacing))
+        for i in range(count + 1):
+            foot = a + (b - a) * i / count
+            beam(mesh, foot, foot + [0, 0, max(heights)], size, cover)
+
+
 def lattice(mesh: Mesh, start: np.ndarray, end: np.ndarray, bays: int, cover: Surface, thick=0.3):
     """A girder between two four-cornered ends: chords, frames and diagonals."""
     at = [start + (end - start) * i / bays for i in range(bays + 1)]
@@ -144,13 +177,16 @@ def lattice(mesh: Mesh, start: np.ndarray, end: np.ndarray, bays: int, cover: Su
 # Strokes of capital letters, 1 high and 0.6 wide. Only those that a sign needs so far.
 LETTERS = {
     "A": [[(0, 0), (0.3, 1), (0.6, 0)], [(0.12, 0.4), (0.48, 0.4)]],
+    "D": [[(0, 0), (0, 1), (0.4, 1), (0.6, 0.8), (0.6, 0.2), (0.4, 0), (0, 0)]],
     "E": [[(0.6, 1), (0, 1), (0, 0), (0.6, 0)], [(0, 0.5), (0.45, 0.5)]],
     "G": [[(0.6, 1), (0, 1), (0, 0), (0.6, 0), (0.6, 0.45), (0.35, 0.45)]],
     "M": [[(0, 0), (0, 1), (0.3, 0.4), (0.6, 1), (0.6, 0)]],
+    "N": [[(0, 0), (0, 1), (0.6, 0), (0.6, 1)]],
     "O": [[(0, 0), (0, 1), (0.6, 1), (0.6, 0), (0, 0)]],
     "P": [[(0, 0), (0, 1), (0.6, 1), (0.6, 0.5), (0, 0.5)]],
     "R": [[(0, 0), (0, 1), (0.6, 1), (0.6, 0.5), (0, 0.5)], [(0.2, 0.5), (0.6, 0)]],
     "S": [[(0.6, 1), (0, 1), (0, 0.5), (0.6, 0.5), (0.6, 0), (0, 0)]],
+    "T": [[(0, 1), (0.6, 1)], [(0.3, 1), (0.3, 0)]],
     "Y": [[(0, 1), (0.3, 0.5), (0.6, 1)], [(0.3, 0.5), (0.3, 0)]],
 }
 

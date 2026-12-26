@@ -6,12 +6,14 @@ from dataclasses import replace
 import numpy as np
 import shapely
 
+import station
 from buildings import CHURCH, NOBLE, OFFICE, PALACE, TUFFEAU, Block, Building, add_hip
 from castle import castle
 from ground import Terrain
 from halls import halls
-from mesh import ASHLAR, CONCRETE, GRASS, PLASTER, ROOFING, RUBBLE, SLATE, Mesh, Surface, polygons, surface, triangulate
-from shapes import Frame, arch, beam, block, lathe, lift, pitched, portico, prism, statue, tube
+from mesh import ASHLAR, CONCRETE, GRASS, PLASTER, ROOFING, RUBBLE, SLABS, SLATE, Mesh, Surface, ornament, polygons, surface, triangulate
+from shapes import Frame, arch, beam, block, lathe, lift, pitched, portico, prism, railing, statue, tube
+from townhall import town_hall
 
 STONE, SLATES, PALE = TUFFEAU[2], surface(SLATE, 0x4A505B), surface(ASHLAR, 0xDDD6C6)
 HOLE = surface(PLASTER, 0x2A2522)
@@ -114,7 +116,7 @@ def cathedral(mesh: Mesh, terrain: Terrain, building: Building, block_: Block):
 
 
 def tower_block(mesh: Mesh, terrain: Terrain, building: Building, block_: Block):
-    """Tour Bretagne: glass behind close vertical ribs, on a wide base."""
+    """Tour Bretagne: glass behind close vertical ribs, on a wide base. Its roof is a lookout behind a rail too high to jump over."""
     ring = shapely.get_coordinates(shapely.simplify(building.footprint, 1.6).exterior)[:-1]
     top = building.gutter
     glass, rib = surface(CONCRETE, 0x9FA3A3), surface(CONCRETE, 0xB9B7AF)
@@ -126,7 +128,13 @@ def tower_block(mesh: Mesh, terrain: Terrain, building: Building, block_: Block)
         for at in np.linspace(0, length, max(2, round(length / 2.6) + 1)):
             mesh.box(a + along * at + np.array([along[1], -along[0]]) * 0.15, along, 0.4, 0.7, building.base, top + 1.2, rib)
     crown = np.array(shapely.get_coordinates(building.footprint.buffer(-3.5, join_style="mitre").simplify(1.5).exterior)[:-1])
-    block(mesh, crown if shapely.is_ccw(shapely.LinearRing(crown)) else crown[::-1], top, top + 7, rib)
+    crown = crown if shapely.is_ccw(shapely.LinearRing(crown)) else crown[::-1]
+    block(mesh, crown, top, top + 7, rib, lid=surface(SLABS, 0xA9A59B))
+    edge = np.array(shapely.Polygon(crown).buffer(-0.2, join_style="mitre").exterior.coords)[::-1]
+    ornament(railing)(mesh, lift(edge, top + 7), (0.45, 0.9, 1.4), surface(PLASTER, 0x4A4F52), 0.05, 1.6)
+    edge = np.array(shapely.geometry.polygon.orient(shapely.Polygon(crown).buffer(-0.35, join_style="mitre")).exterior.coords)
+    # Glass behind the bars, or they would serve as a ladder. Seen from outside only, so that it does not hide the city.
+    mesh.quads(lift(edge[:-1], top + 7), lift(edge[1:], top + 7), lift(edge[1:], top + 9.2), lift(edge[:-1], top + 9.2), glass)
     mast = np.array(building.footprint.centroid.coords[0])
     lathe(mesh, mast, [(0.7, top + 7), (0.5, top + 18), (0.15, top + 30)], surface(PLASTER, 0xB04A3A), 8)
 
@@ -400,5 +408,6 @@ def nothing(mesh: Mesh, terrain: Terrain, building: Building, block_: Block):
 
 SHAPES: dict[str, Callable] = {
     "cathedral": cathedral, "tower block": tower_block, "castle": castle, "halls": halls, "belfry church": belfry_church, "exchange": exchange, "theatre": theatre, "courthouse": courthouse, "museum": museum,
-    "basilica": basilica, "domed church": domed_church, "stadium": stadium, "nothing": nothing, "covered": nothing,
+    "basilica": basilica, "domed church": domed_church, "stadium": stadium, "town hall": town_hall,
+    "station": station.hall, "station front": station.front, "station wing": station.wing, "platform roof": station.shelter, "nothing": nothing, "covered": nothing,
 }

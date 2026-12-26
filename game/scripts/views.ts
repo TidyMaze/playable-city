@@ -9,6 +9,7 @@ const VIEWS: Record<string, { from: [number, number]; to: [number, number]; heig
   'place-saint-pierre': { from: [355737, 6689678], to: [355800, 6689699] },
   'place-royale': { from: [355168, 6689292], to: [355186, 6689305], look: 5 },
   'tour-bretagne': { from: [355312, 6689655], to: [355222, 6689655], look: 58 },
+  lookout: { from: [355226.3, 6689649.7], to: [355790, 6689400], eye: 130.6, aim: 40 },
   'cours-des-50-otages': { from: [355425, 6689254], to: [355344, 6689475] },
   cathedral: { from: [355722, 6689690], to: [355785, 6689697], look: 31 },
   'rue-crebillon': { from: [355112, 6689275], to: [355000, 6689226] },
@@ -50,6 +51,15 @@ const VIEWS: Record<string, { from: [number, number]; to: [number, number]; heig
   'tabarly-deck': { from: [357399, 6688880], to: [357388, 6688960], eye: 12.4, aim: 18 },
   beaujoire: { from: [357830, 6693650], to: [357998, 6693768], height: 75, look: 12 },
   'beaujoire-pitch': { from: [358000, 6693716], to: [357985, 6693800], look: 12 },
+  station: { from: [356374, 6689607], to: [356420, 6689574], look: 9 },
+  'station-south': { from: [356408, 6689378], to: [356424, 6689424], look: 10 },
+  'station-stairs': { from: [356391.5, 6689586], to: [356396, 6689566], look: 5 },
+  'station-hall': { from: [356393.2, 6689552.6], to: [356418.6, 6689460.9], eye: 19.8, aim: 21.5 },
+  'station-platform': { from: [356486, 6689522], to: [356415, 6689505], eye: 10.2, aim: 16 },
+  'station-above': { from: [356318, 6689380], to: [356412, 6689505], height: 62 },
+  'town-hall': { from: [355468, 6689646], to: [355468, 6689694], look: 7 },
+  'town-hall-court': { from: [355462, 6689669], to: [355470, 6689694], look: 6 },
+  'town-hall-above': { from: [355478, 6689585], to: [355487, 6689692], height: 52 },
   bouffay: { from: [355607, 6689310], to: [355570, 6689330] },
   suburb: { from: [357210, 6692010], to: [357290, 6692060] },
   'suburb-above': { from: [357100, 6691900], to: [357300, 6692100], height: 70 },
@@ -63,7 +73,7 @@ const hour = Number(process.argv[2]) || 13;
 const wanted = process.argv.slice(2).filter((word) => !Number(word));
 
 await play(async (page) => {
-  await page.evaluate(`document.getElementById('playing').hidden = true; tour.step = () => {}; daylight.hour = ${hour}; daylight.update(0, game.focus); {const u = daylight.update.bind(daylight); daylight.update = (dt, focus) => u(0, focus);} for (const child of game.scene.children) if (child.material?.fog === false && child.renderOrder !== 1) child.visible = false; 0`); // the city alone
+  await page.evaluate(`document.getElementById('playing').hidden = true; tour.step = () => {}; daylight.setFog = () => {}; daylight.hour = ${hour}; daylight.update(0, game.focus); {const u = daylight.update.bind(daylight); daylight.update = (dt, focus) => u(0, focus);} for (const child of game.scene.children) if (child.material?.fog === false && child.renderOrder !== 1) child.visible = false; 0`); // the city alone
   for (const [name, { from, to, height, look, eye, aim }] of Object.entries(VIEWS)) {
     if (wanted.length && !wanted.includes(name)) continue;
     const [x, z, tx, tz] = [from[0] - ORIGIN[0], ORIGIN[1] - from[1], to[0] - ORIGIN[0], ORIGIN[1] - to[1]];

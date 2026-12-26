@@ -87,6 +87,13 @@ name = "Buren's rings"
 at = [353962, 6687895]
 about = "18 rings along the quay. At night, they glow."
 
+# Where the shortcut leads, for the view: a place to stand, its altitude, and a point to look at.
+[lookout]
+name = "Top of the Tour Bretagne"
+at = [355226.3, 6689649.7]
+altitude = 128.5
+facing = [355790, 6689400]
+
 # Special shapes from pipeline/landmarks.py, by IGN building identifier.
 [landmarks]
 BATIMENT0000000302931846 = "cathedral"
@@ -120,6 +127,17 @@ BATIMENT0000000302923530 = "nothing"
 BATIMENT0000000303963017 = "museum"
 BATIMENT0000000304021997 = "stadium"
 BATIMENT0000000304022001 = "nothing"
+BATIMENT0000000302931572 = "town hall"
+BATIMENT0000000327842440 = "station"
+BATIMENT0000000303963155 = "station front"
+BATIMENT0000000303962744 = "station wing"
+BATIMENT0000000499682163 = "station wing"
+BATIMENT0000000303962991 = "platform roof"
+BATIMENT0000000029191987 = "platform roof"
+BATIMENT0000000029191988 = "platform roof"
+BATIMENT0000000029192228 = "platform roof"
+BATIMENT0000000029192284 = "platform roof"
+BATIMENT0000000291501562 = "platform roof"
 
 # Ground to level, where the survey left bumps: centre, a point ahead, half length, half width, altitude.
 level = [[358000, 6693771, 358012.9, 6693870.2, 74, 56, 25.2]] # the pitch of La Beaujoire
@@ -130,6 +148,15 @@ pavement = [
   [355548, 6689285, 355618, 6689285, 355618, 6689350, 355548, 6689350], # Place du Bouffay
   [355168, 6689128, 355240, 6689128, 355240, 6689205, 355168, 6689205], # Place du Commerce
   [355835, 6689795, 355905, 6689795, 355905, 6689870, 355835, 6689870], # Place Marechal-Foch
+  [355465.5, 6689661, 355471.5, 6689661, 355471.5, 6689692, 355465.5, 6689692], # across the court of the town hall
+  [356368, 6689580, 356404.5, 6689588, 356484, 6689606, 356480, 6689624, 356440, 6689616, 356400, 6689612, 356372, 6689606], # north of the station
+  [356378, 6689583.5, 356386.5, 6689546.5, 356411, 6689552, 356403.2, 6689589], # and under its hall
+  [356365, 6689412, 356372, 6689388, 356440, 6689402, 356506, 6689416, 356503, 6689440, 356478, 6689434, 356440, 6689424, 356415, 6689418.5], # south of it
+  [356415.3, 6689419, 356439.2, 6689424.5, 356433.5, 6689451, 356409.5, 6689445.5],
+]
+street = [
+  [355454.7, 6689663.8, 355465.5, 6689663.6, 355465.5, 6689694, 355460.2, 6689694, 355457.8, 6689691], # both sides of it
+  [355471.5, 6689663.4, 355482.3, 6689663.1, 355478.1, 6689691, 355475.7, 6689694, 355471.5, 6689694],
 ]
 
 # Free-standing ones: Lambert-93 position, then a point they face when that matters.

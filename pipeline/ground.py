@@ -23,6 +23,7 @@ COVERS = {
     "water": surface(ASPHALT, 0x5E7F92),
     "grass": surface(GRASS, 0x5C6B35),
     "pavement": surface(SLABS, 0x958F84),
+    "ballast": surface(GRAVEL, 0x86796B),
     "court": surface(CONCRETE, 0x8C877D),
     "curb": surface(CONCRETE, 0xA9A59C),
     "quay": surface(RUBBLE, 0x8D8779),
@@ -151,7 +152,7 @@ def surfaces(roads: list[dict], waters: list[dict], lawns: shapely.Geometry, pav
     water = without(shapely.union_all(basins, grid_size=0.01), road, street, walks)
     grass = without(shapely.set_precision(lawns, 0.01), road, street, walks, water)
     pavement = without(shapely.union_all([strips(drivable, PAVEMENT), paved, walks], grid_size=0.01), road, street, path, water, grass)
-    areas = {"road": road, "street": street, "path": path, "water": water, "grass": grass, "pavement": pavement}
+    areas = {"road": road, "street": street, "path": path, "water": water, "grass": grass, "pavement": pavement, "ballast": shapely.Polygon()}
     for kind, place in laid.items():
         place = without(place, road, street, water, grass)
         areas = {other: without(area, place) for other, area in areas.items()}
