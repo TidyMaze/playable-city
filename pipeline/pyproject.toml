@@ -1,0 +1,9 @@
+[project]
+name = "playable-city-pipeline"
+version = "0.0.0"
+description = "Turns public geodata into game tiles"
+requires-python = ">=3.12"
+dependencies = ["mapbox-earcut", "numpy", "shapely"]
+
+[tool.uv]
+package = false

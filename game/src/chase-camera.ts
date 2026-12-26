@@ -7,10 +7,14 @@ const RECENTER_DELAY = 1.2; // seconds without mouse movement
 /** Third-person camera: free orbit, drifts back behind the car, never enters walls. */
 export class ChaseCamera {
   readonly camera = new THREE.PerspectiveCamera(60, 1, 0.1, 900);
-  yaw = -Math.PI / 2;
+  yaw: number;
   private pitch = -0.22;
   private distance = 4;
   private idle = RECENTER_DELAY;
+
+  constructor(yaw: number) {
+    this.yaw = yaw;
+  }
 
   update(dt: number, game: Game, yawDelta: number, pitchDelta: number) {
     const { driving, car, walker } = game;

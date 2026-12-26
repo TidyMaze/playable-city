@@ -1,6 +1,6 @@
 # Playable City: Nantes first
 
-Project plan, 26 December 2026. Approved. Current phase: 0, waiting for the feel check.
+Project plan, 26 December 2026. Approved. Current phase: 1 built, waiting for the owner to play it.
 
 ## 1. Scope
 
@@ -61,7 +61,7 @@ playable-city/
 
 | Choice | Reason |
 |---|---|
-| Our own 250 m tiles, one merged mesh per material | Few draw calls, simple loading. About 1,050 tiles for the municipality |
+| Our own 250 m tiles, one merged mesh per material | Few draw calls, simple loading. 1,188 tiles for the municipality |
 | `WebGLRenderer`, not `WebGPURenderer` | One published test (r183, 4,000 objects) measured 4.5 ms against 9.7 ms of CPU per frame. Single report, no fix announced in the thread. Measure again only if needed |
 | Rapier for physics | Three.js ships official car and character examples |
 | Collisions loaded only around the player | Constant memory and cost whatever the city size |
@@ -114,7 +114,7 @@ New file in `cities/`, run the pipeline, touch up.
 | Download before playing | Under 50 MB |
 | Stalls while travelling | No frame above 50 ms |
 
-To be confirmed by the phase 1 measurements.
+Phase 1 measurements meet all three, before textures and trees (see the log).
 
 ## 7. Working method
 
@@ -139,6 +139,24 @@ To be confirmed by the phase 1 measurements.
 ## 9. Phase log
 
 **Phase 0** (26 December 2026). Measured in simulation: 0-50 km/h in 2.3 s, 80-0 km/h in 24.5 m, turning circle 9.2 m, run 4.5 m/s, sprint 7.5 m/s, jump 0.9 m. In Chrome at 1080p on the RX 9060 XT: median frame 2.3 ms, 99% under 3.4 ms, about 120 draw calls.
+
+**Phase 1** (26 December 2026). The whole municipality is generated: 1,188 tiles, 86,302 buildings, 11.9 million triangles, in about two minutes from 42 MB of cached source data.
+
+| Measure (1080p, RX 9060 XT) | Result |
+|---|---|
+| Size | 375 MB raw, about 137 MB with gzip; the tiles around the start are 6.8 MB with gzip |
+| Time before playing, from the local disk | 1.7 s |
+| Crossing the centre and the Loire at 144 km/h, 1.8 km | median frame 1.3 ms, 99% under 3.5 ms, worst 19.3 ms, none above 50 ms |
+| Loaded at most at once | 53 tiles shown, 8 solid, 55 draw calls |
+
+The whole city fits, so simplified distant tiles are not needed for now. To check again after phase 2.
+
+Found on the way:
+- The bare-earth survey removes bridge abutments, which left 51 of 362 bridge ends 3 m or more off the ground. Rebuilt from road altitudes; 21 remain, for phase 4. Three Loire bridges are driven end to end in the tests.
+- The Tour Bretagne has contradictory altitudes in BD TOPO (107 m high, roof at 22 m). When they disagree, the height wins.
+- Water carries nobody: whoever falls in comes back to the last street.
+
+Known gaps, for phase 4: tunnels are missing (700 m of road), 3.7 km of the 1,660 km of roads run through buildings (covered passages), churches are plain blocks until the landmarks are modelled, roads have no separate tramway.
 
 ## Sources
 

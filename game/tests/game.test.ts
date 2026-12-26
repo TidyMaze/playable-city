@@ -18,7 +18,7 @@ function run(game: Game, time: number, input: Partial<GameInput> = {}, done: () 
 
 /** Car alone in the middle of a long street, driver inside. */
 function onTheRoad(x = 25, z = 120) {
-  const game = new Game();
+  const game = Game.onTestGround();
   game.car.body.setTranslation({ x, y: 0.7, z }, true);
   game.walker.body.setTranslation({ x: x - 1.6, y: 0.9, z }, true);
   run(game, 1);
@@ -33,7 +33,7 @@ const tilt = (game: Game) =>
 before(() => RAPIER.init());
 
 test('parked car stays put and level', () => {
-  const game = new Game();
+  const game = Game.onTestGround();
   run(game, 1);
   const start = game.car.pose.position.clone();
   run(game, 5);
@@ -89,7 +89,8 @@ test('reverse works', () => {
 });
 
 test('walking speed, sprint, jump height', (t) => {
-  const game = new Game();
+  const game = Game.onTestGround();
+  game.walker.body.setTranslation({ x: 14, y: 1.1, z: 10 }, true);
   run(game, 1);
   const z = game.walker.pose.position.z;
   run(game, 1, { forward: 1 });
@@ -106,7 +107,7 @@ test('walking speed, sprint, jump height', (t) => {
 });
 
 test('climbs stairs, is stopped by walls', () => {
-  const game = new Game();
+  const game = Game.onTestGround();
   game.walker.body.setTranslation({ x: -10, y: 1.1, z: -4 }, true);
   run(game, 0.5);
   const y = game.walker.pose.position.y;

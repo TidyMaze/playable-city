@@ -7,7 +7,7 @@ const BLOCK_SIZE = 36;
 const CURB_HEIGHT = 0.15;
 
 /** Grey test ground: city blocks, curbs, an alley, stairs, a jump ramp, loose crates. */
-export class Level {
+export class TestGround {
   private readonly props: { pose: Pose; body: RAPIER.RigidBody; mesh: THREE.Mesh }[] = [];
   private readonly world: RAPIER.World;
   private readonly scene: THREE.Scene;

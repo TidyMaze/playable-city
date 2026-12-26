@@ -12,14 +12,19 @@ renderer.shadowMap.enabled = true;
 renderer.toneMapping = THREE.ACESFilmicToneMapping;
 document.body.prepend(renderer.domElement);
 
-const game = new Game();
+const testing = new URLSearchParams(location.search).has('test-ground');
+const game = testing ? Game.onTestGround() : await Game.inCity(async (name) => {
+  const response = await fetch(`${import.meta.env.BASE_URL}cities/nantes/${name}`);
+  if (!response.ok) throw new Error(`${name}: HTTP ${response.status}`);
+  return response.arrayBuffer();
+});
 const input = new Input(renderer.domElement);
-const chase = new ChaseCamera();
+const chase = new ChaseCamera(game.walker.heading);
 const { scene } = game;
 
 const sky = new THREE.Color(0xb9c9d6);
 scene.background = sky;
-scene.fog = new THREE.Fog(sky, 120, 420);
+scene.fog = new THREE.Fog(sky, 250, 750);
 scene.add(new THREE.HemisphereLight(0xdfeaf5, 0x8d877f, 2.2));
 const sun = new THREE.DirectionalLight(0xfff1dc, 3);
 sun.castShadow = true;
@@ -29,7 +34,7 @@ Object.assign(sun.shadow.camera, { left: -60, right: 60, top: 60, bottom: -60, n
 scene.add(sun, sun.target);
 
 const element = (id: string) => document.getElementById(id)!;
-const hud = { speed: element('speed'), controls: element('controls'), prompt: element('prompt'), fps: element('fps') };
+const hud = { speed: element('speed'), controls: element('controls'), prompt: element('prompt'), fps: element('fps'), street: element('street') };
 const WALK_HELP = 'WASD / ZQSD  move\nShift  sprint\nSpace  jump\nClick  look with the mouse';
 const DRIVE_HELP = 'WASD / ZQSD  drive\nSpace  handbrake\nR  put the car upright\nClick  look with the mouse';
 
@@ -60,9 +65,8 @@ renderer.setAnimationLoop((now: number) => {
   chase.update(dt, game, input.yawDelta, input.pitchDelta);
   input.yawDelta = input.pitchDelta = 0;
 
-  const focus = (game.driving ? game.car : game.walker).mesh.position;
   // Move the shadow area in 10 m jumps: following smoothly would make shadow edges crawl.
-  sun.target.position.copy(focus).divideScalar(10).round().multiplyScalar(10);
+  sun.target.position.copy(game.focus).divideScalar(10).round().multiplyScalar(10);
   sun.position.copy(sun.target.position).add({ x: 60, y: 95, z: 40 });
 
   updateHud();
@@ -71,6 +75,7 @@ renderer.setAnimationLoop((now: number) => {
   frames++;
   if (now - fpsSince > 500) {
     hud.fps.textContent = `${Math.round((frames * 1000) / (now - fpsSince))} fps`;
+    hud.street.textContent = game.city?.streetAt(game.focus) ?? '';
     frames = 0;
     fpsSince = now;
   }

@@ -28,7 +28,7 @@ export class Walker {
   private readonly limbs: THREE.Object3D[] = [];
   private grounded = false;
   private stride = 0;
-  private heading: number;
+  heading: number;
 
   constructor(world: RAPIER.World, scene: THREE.Scene, x: number, y: number, z: number, heading: number) {
     this.heading = heading;

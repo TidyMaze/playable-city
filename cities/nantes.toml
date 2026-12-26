@@ -1,0 +1,7 @@
+name = "Nantes"
+municipality = "44109" # INSEE code
+
+# Lambert-93 metres (EPSG:2154). Everything is generated relative to the origin.
+origin = [355500, 6689500]
+pilot = [355000, 6689000, 356000, 6690000]
+spawn = [355800, 6689640] # the nearest open road is used

@@ -105,15 +105,22 @@ export class Car {
     this.vehicle.updateVehicle(dt, RAPIER.QueryFilterFlags.EXCLUDE_KINEMATIC);
   }
 
-  /** Put the car back on its wheels where it stands. */
-  recover() {
-    const position = this.body.translation();
-    const heading = new THREE.Euler().setFromQuaternion(this.body.rotation() as THREE.Quaternion, 'YXZ').y;
-    this.body.setTranslation({ x: position.x, y: position.y + 1, z: position.z }, true);
+  /** Put the car down somewhere, at rest. */
+  place(point: THREE.Vector3, heading: number) {
+    this.body.setTranslation(point, true);
     this.body.setRotation(new THREE.Quaternion().setFromAxisAngle(UP, heading), true);
     this.body.setLinvel({ x: 0, y: 0, z: 0 }, true);
     this.body.setAngvel({ x: 0, y: 0, z: 0 }, true);
     this.pose.reset(this.body);
+  }
+
+  /** Put the car back on its wheels where it stands. */
+  recover() {
+    this.place(this.pose.position.clone().setY(this.pose.position.y + 1), this.heading);
+  }
+
+  get heading() {
+    return new THREE.Euler().setFromQuaternion(this.pose.rotation, 'YXZ').y;
   }
 
   render(alpha: number) {

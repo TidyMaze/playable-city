@@ -1,0 +1,137 @@
+"""Generate the tiles of a city.  Usage: uv run build.py nantes [--full]"""
+
+import argparse
+import json
+import os
+import re
+import shutil
+import time
+import tomllib
+from concurrent.futures import ProcessPoolExecutor
+from pathlib import Path
+
+import numpy as np
+import shapely
+
+import fetch
+from buildings import add_building
+from fetch import CELL
+from ground import TILE, Terrain, add_bridges, add_ground, drivable, level, surfaces
+from mesh import Mesh
+
+ROOT = Path(__file__).parent.parent
+
+
+ABBREVIATIONS = {"ALL": "Allée", "AV": "Avenue", "BD": "Boulevard", "CHE": "Chemin", "CRS": "Cours", "IMP": "Impasse", "JARD": "Jardin",
+                 "PAS": "Passage", "PL": "Place", "QU": "Quai", "R": "Rue", "RLE": "Ruelle", "RTE": "Route", "SQ": "Square"}
+
+
+def street_name(road: dict) -> str:
+    name = road.get("nom_voie_ban_gauche") or road.get("nom_voie_ban_droite")
+    if name:
+        return name
+    kind, _, rest = (road.get("nom_collaboratif_gauche") or "").partition(" ")
+    rest = re.sub(r"\b(De|Des|Du|La|Le|Les|L|D|Et|Aux?)\b", lambda word: word[0].lower(), rest.title())
+    return f"{ABBREVIATIONS.get(kind, kind.title())} {rest}".strip()
+
+
+def build_cell(x: int, y: int, wanted: list[tuple[int, int]], origin: tuple[int, int], output: Path) -> tuple[dict, float]:
+    """Write the wanted tiles (south-west corners) of one square kilometre."""
+    roads = [f for f in fetch.features("troncon_de_route", x, y) if not f["properties"]["fictif"]]
+    waters = fetch.features("surface_hydrographique", x, y)
+    terrain = Terrain(fetch.terrain(x, y), x, y, roads)
+    areas = surfaces(roads, waters)
+    lines = [shapely.force_2d(shapely.geometry.shape(f["geometry"])) for f in roads]
+    streets = shapely.STRtree([line for line, f in zip(lines, roads) if level(f) == 0])
+
+    by_tile: dict[tuple[int, int], list[dict]] = {}
+    for feature in fetch.features("batiment", x, y):
+        centre = shapely.geometry.shape(feature["geometry"]).centroid
+        by_tile.setdefault((int(centre.x // TILE * TILE), int(centre.y // TILE * TILE)), []).append(feature)
+
+    count = {"tiles": 0, "buildings": 0, "triangles": 0, "bytes": 0}
+    lowest = float(min(terrain.waters.min(), terrain.heights.min()))
+    for corner in wanted:
+        mesh = Mesh()
+        add_ground(mesh, terrain, areas, *corner)
+        add_bridges(mesh, terrain, roads, *corner)
+        for feature in by_tile.get(corner, []):
+            add_building(mesh, terrain, feature, streets)
+
+        box = shapely.box(*corner, corner[0] + TILE, corner[1] + TILE)
+        names = []
+        for line, feature in zip(lines, roads):
+            name = street_name(feature["properties"])
+            if name and line.intersects(box):
+                points = shapely.get_coordinates(shapely.simplify(line, 0.5))
+                names.append([name, np.round((points - origin) * [1, -1], 1).ravel().tolist()])
+        data = mesh.glb(corner, {"streets": names})
+        (output / f"{(corner[0] - origin[0]) // TILE}_{(corner[1] - origin[1]) // TILE}.glb").write_bytes(data)
+        count["tiles"] += 1
+        count["buildings"] += len(by_tile.get(corner, []))
+        count["triangles"] += sum(len(points) for points in mesh.points) // 3
+        count["bytes"] += len(data)
+    return count, lowest
+
+
+def find_spawn(point: list[int], origin: tuple[int, int]) -> dict:
+    """The open road nearest to a point, facing along it. Heading 0 is north, positive turns left."""
+    x, y = (int(v // CELL * CELL) for v in point)
+    network = [f for f in fetch.features("troncon_de_route", x, y) if not f["properties"]["fictif"]]
+    roads = [f for f in network
+             if level(f) == 0 and drivable(f["properties"]) and f["properties"]["acces_vehicule_leger"] == "Libre"
+             and (f["properties"]["largeur_de_chaussee"] or 0) >= 5 and shapely.geometry.shape(f["geometry"]).length > 25]
+    line = min((shapely.force_2d(shapely.geometry.shape(f["geometry"])) for f in roads), key=shapely.Point(point).distance)
+    at = np.clip(line.project(shapely.Point(point)), 8, line.length - 8)
+    here, ahead = (shapely.get_coordinates(line.interpolate(at + d))[0] for d in (0, 3))
+    height = Terrain(fetch.terrain(x, y), x, y, network).height(here)
+    east, north = ahead - here
+    return {"x": round(here[0] - origin[0], 2), "y": round(float(height), 2), "z": round(origin[1] - here[1], 2),
+            "heading": round(float(np.arctan2(-east, north)), 3)}
+
+
+def main():
+    parser = argparse.ArgumentParser()
+    parser.add_argument("city")
+    parser.add_argument("--full", action="store_true", help="whole municipality instead of the pilot area")
+    options = parser.parse_args()
+    config = tomllib.loads((ROOT / "cities" / f"{options.city}.toml").read_text(encoding="utf-8"))
+    origin = tuple(config["origin"])
+
+    if options.full:
+        area = shapely.force_2d(shapely.geometry.shape(fetch.municipality(config["municipality"])))
+    else:
+        area = shapely.box(*config["pilot"])
+    west, south, east, north = area.bounds
+    shapely.prepare(area)
+    cells: dict[tuple[int, int], list[tuple[int, int]]] = {}
+    for x in range(int(west // TILE * TILE), int(np.ceil(east)), TILE):
+        for y in range(int(south // TILE * TILE), int(np.ceil(north)), TILE):
+            if area.intersection(shapely.box(x, y, x + TILE, y + TILE)).area > 1:
+                cells.setdefault((x // CELL * CELL, y // CELL * CELL), []).append((x, y))
+
+    output = ROOT / "game" / "public" / "cities" / options.city
+    shutil.rmtree(output, ignore_errors=True)
+    output.mkdir(parents=True)
+    start = time.time()
+    total: dict[str, int] = {}
+    fetch.prefetch(list(cells))
+    fetched = time.time() - start
+    chunks = [(cell, tiles[i:i + 4]) for cell, tiles in cells.items() for i in range(0, len(tiles), 4)]
+    with ProcessPoolExecutor(min(len(chunks), max(1, (os.cpu_count() or 4) - 4))) as pool:
+        jobs = [pool.submit(build_cell, *cell, tiles, origin, output) for cell, tiles in chunks]
+        results = [job.result() for job in jobs]
+        for count, _ in results:
+            for key, value in count.items():
+                total[key] = total.get(key, 0) + value
+
+    names = sorted(path.stem for path in output.glob("*.glb"))
+    index = {"name": config["name"], "tile": TILE, "lowest": round(min(lowest for _, lowest in results), 1),
+             "spawn": find_spawn(config["spawn"], origin), "tiles": names}
+    (output / "index.json").write_text(json.dumps(index), encoding="utf-8")
+    print(f"{config['name']}: {total['tiles']} tiles, {total['buildings']} buildings, {total['triangles']:,} triangles, "
+          f"{total['bytes'] / 1e6:.1f} MB in {time.time() - start:.0f} s, {fetched:.0f} s of it downloading")
+
+
+if __name__ == "__main__":
+    main()
