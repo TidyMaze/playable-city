@@ -260,6 +260,52 @@ test('goes up to the lookout, cannot fall off, and comes back', { skip }, async 
   assert.ok(game.driving && game.focus.distanceTo(left) < 1, 'back at the wheel, where the car stopped');
 });
 
+test('goes straight to every sight, with the car close by', { skip }, async (t) => {
+  const game = await Game.inCity(read);
+  const faults: string[] = [];
+  for (const sight of game.city!.index.sights) {
+    game.goTo(sight);
+    const walk = async (seconds: number, input = {}) => {
+      for (let i = 0; i < seconds / STEP; i++) {
+        game.step({ ...IDLE, ...input }, sight.heading);
+        if (i % 10 === 0) await new Promise((done) => setTimeout(done));
+      }
+    };
+    while (game.waiting) await walk(STEP);
+    await walk(1);
+    const { x, y, z } = game.focus;
+    const drop = y - WALKER_CENTER - sight.y;
+    if (Math.hypot(x - sight.x, z - sight.z) > 0.5 || Math.abs(drop) > 1) faults.push(`${sight.name}: stands ${drop.toFixed(1)} m above the ground`);
+    const away = game.car.pose.position.distanceTo(game.focus);
+    if (away > 22) faults.push(`${sight.name}: the car is ${away.toFixed(0)} m away`);
+    else if (new THREE.Vector3(0, 1, 0).applyQuaternion(game.car.pose.rotation).y < 0.95) faults.push(`${sight.name}: the car leans`);
+    await walk(1, { forward: 1 });
+    const walked = Math.hypot(game.focus.x - x, game.focus.z - z);
+    if (walked < 2) faults.push(`${sight.name}: walks only ${walked.toFixed(1)} m towards it`);
+  }
+  // From the lookout to a place, and the shortcut pressed too early: neither mixes up the two.
+  const [first, second] = game.city!.index.sights;
+  const settle = async () => {
+    do game.step(IDLE, 0), await new Promise((done) => setTimeout(done)); while (game.waiting);
+  };
+  game.step({ ...IDLE, climb: true }, 0);
+  await settle();
+  assert.ok(game.high);
+  game.goTo(first);
+  game.step({ ...IDLE, climb: true }, 0);
+  await settle();
+  assert.ok(!game.high && Math.hypot(game.focus.x - first.x, game.focus.z - first.z) < 1);
+  game.goTo(second);
+  await settle();
+  game.step({ ...IDLE, climb: true }, 0);
+  await settle();
+  game.step({ ...IDLE, climb: true }, 0);
+  await settle();
+  assert.ok(!game.high && Math.hypot(game.focus.x - second.x, game.focus.z - second.z) < 1, 'the shortcut leads back to the new place');
+  t.diagnostic(`${game.city!.index.sights.length} sights`);
+  assert.deepEqual(faults, []);
+});
+
 test('falling into the river brings the car back to the street', { skip: full }, async () => {
   const game = await driveFrom(354546 - 355500, 6689500 - 6688724, 0);
   const point = game.car.pose.position.clone();

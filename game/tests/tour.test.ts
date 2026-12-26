@@ -17,6 +17,14 @@ test('reaching a place gives its time and moves on to the next', () => {
   assert.equal(tour.seconds, 0);
 });
 
+test('going straight somewhere starts the leg again from there', () => {
+  const tour = new Tour(PLACES, { next: 1, from: 'Square', round: 5, best: { 'Square > Stairs': 40 } });
+  tour.step(30, HERE, false);
+  tour.leaveFrom('Station');
+  assert.equal(tour.step(2, THERE, false)!.seconds, 2);
+  assert.deepEqual(tour.progress.best, { 'Square > Stairs': 40, 'Station > Stairs': 2 }, 'and leaves the other records alone');
+});
+
 test('a place reached on foot ignores the car', () => {
   const tour = new Tour(PLACES, { next: 1, from: 'Square', round: 5, best: {} });
   assert.equal(tour.step(1, THERE, true), undefined);

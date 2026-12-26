@@ -9,6 +9,36 @@ spawn = [355800, 6689640] # the nearest open road is used
 # Optional: the city's tree inventory, on an Opendatasoft portal. Other trees are found from the air.
 trees = "https://data.nantesmetropole.fr/api/explore/v2.1/catalog/datasets/244400404_patrimoine-arbore-nantes-metropole"
 
+# What the player can go straight to: a place to stand, and a point to look at.
+sights = [
+  { name = "Cathedral", at = [355722, 6689690], facing = [355785, 6689697] },
+  { name = "Château des ducs", at = [355793, 6689486.3], facing = [355836.5, 6689476] },
+  { name = "Town hall", at = [355468, 6689646], facing = [355468, 6689694] },
+  { name = "Tour Bretagne", at = [355312, 6689655], facing = [355222, 6689655] },
+  { name = "Place Royale", at = [355160, 6689286], facing = [355186, 6689305] },
+  { name = "Passage Pommeraye", at = [355146, 6689179], facing = [355136, 6689181] },
+  { name = "Théâtre Graslin", at = [354888, 6689160], facing = [354894, 6689205] },
+  { name = "Sainte-Croix", at = [355493, 6689376], facing = [355511, 6689387] },
+  { name = "Saint-Nicolas", at = [355230, 6689353], facing = [355244, 6689384] },
+  { name = "Palais de la Bourse", at = [355214, 6689180], facing = [355186, 6689143] },
+  { name = "Musée d'arts", at = [356060, 6689776], facing = [356068, 6689796] },
+  { name = "Louis XVI column", at = [355858, 6689798], facing = [355868, 6689830] },
+  { name = "LU tower", at = [356044, 6689362], facing = [356111, 6689365.5] },
+  { name = "Station", at = [356374, 6689607], facing = [356420, 6689574] },
+  { name = "Notre-Dame-de-Bon-Port", at = [354395, 6688848], facing = [354371, 6688898] },
+  { name = "Memorial to the abolition of slavery", at = [354658, 6688762], facing = [354692, 6688787] },
+  { name = "Courthouse", at = [354864, 6688664], facing = [354905, 6688600] },
+  { name = "Nefs", at = [354640, 6688450], facing = [354690, 6688340] },
+  { name = "Grand Éléphant", at = [354526, 6688406], facing = [354556, 6688430] },
+  { name = "Carousel", at = [354464, 6688425], facing = [354426, 6688401] },
+  { name = "Maillé-Brézé", at = [354175, 6688560], facing = [354143, 6688508] },
+  { name = "Yellow Titan crane", at = [354189, 6688307], facing = [354268, 6688318] },
+  { name = "Buren's rings", at = [354088, 6688138], facing = [354020, 6688020] },
+  { name = "Grey Titan crane", at = [353935, 6687745], facing = [353913, 6687676] },
+  { name = "Pont Éric-Tabarly", at = [357399, 6688880], altitude = 8.6, facing = [357388, 6688960] },
+  { name = "Stade de la Beaujoire", at = [358000, 6693716], facing = [357985, 6693800] },
+]
+
 # The tour: places to reach, in this order, then round again. foot = true: the car does not count.
 [[places]]
 name = "Cathedral"
@@ -87,7 +117,7 @@ name = "Buren's rings"
 at = [353962, 6687895]
 about = "18 rings along the quay. At night, they glow."
 
-# Where the shortcut leads, for the view: a place to stand, its altitude, and a point to look at.
+# The best view: like a sight, but high up.
 [lookout]
 name = "Top of the Tour Bretagne"
 at = [355226.3, 6689649.7]

@@ -25,6 +25,13 @@
         background: linear-gradient(90deg, #2a3560 24%, #f0935a 29%, #9fcdf0 35%, #9fcdf0 73%, #f0935a 79%, #2a3560 84%); }
       #hour::-webkit-slider-thumb { width: 26px; height: 26px; border: 0; border-radius: 50%; appearance: none; background: #ffb21f; }
       #hour::-moz-range-thumb { width: 26px; height: 26px; border: 0; border-radius: 50%; background: #ffb21f; }
+      #sights { position: fixed; inset: 0; margin: auto; width: min(860px, 100vw - 32px); height: fit-content; max-height: calc(100vh - 32px); padding: 18px 22px 22px; box-sizing: border-box;
+        overflow-y: auto; border-radius: 12px; background: #10161ff2; }
+      #sights h2 { margin: 0 0 12px; font-size: 24px; line-height: 38px; }
+      #sights button { min-height: 44px; padding: 6px 14px; border: 0; border-radius: 6px; background: #ffffff1f; color: inherit; font: 600 15px/1.25 system-ui, sans-serif; text-align: left; cursor: pointer; }
+      #sights button:hover, #sights button:focus-visible { background: #ffb21f; color: #241800; }
+      #sights #leave { float: right; min-width: 44px; text-align: center; }
+      #list { display: grid; grid-template-columns: repeat(auto-fill, minmax(180px, 1fr)); gap: 8px; }
       #fps { right: 28px; top: 16px; font-variant-numeric: tabular-nums; }
       #goal { left: 0; right: 0; top: 14px; text-align: center; font-variant-numeric: tabular-nums; }
       #goal b { display: block; font-size: 24px; line-height: 1.3; }
@@ -61,7 +68,8 @@
         #goal { left: var(--left); right: 140px; top: var(--top); text-align: left; font-size: 14px; }
         #goal b { font-size: 18px; }
         #street { left: var(--left); right: 140px; top: calc(var(--top) + 50px); font-size: 14px; }
-        #fps { top: calc(var(--top) + 48px); right: calc(var(--right) + 58px); font-size: 12px; }
+        #fps { top: calc(var(--top) + 104px); right: var(--right); font-size: 12px; }
+        #sights { touch-action: pan-y; }
         #time { left: var(--left); right: 140px; top: calc(var(--top) + 80px); max-width: 420px; box-sizing: border-box; padding: 6px 14px 6px 8px; }
         #speed { left: 0; right: 0; bottom: var(--bottom); text-align: center; font-size: 30px; line-height: 1; }
         #controls { left: 16px; right: 16px; bottom: auto; top: calc(var(--top) + 108px); text-align: center; font-size: 15px; }
@@ -86,7 +94,8 @@
         #touch #act { bottom: calc(var(--bottom) + 94px); border-color: #ffb21f; background: #ffb21f; color: #241800; }
         #touch .small { top: var(--top); width: 46px; height: 46px; padding: 0; }
         #touch #clock { right: calc(var(--right) + 56px); font-size: 13px; font-variant-numeric: tabular-nums; }
-        #touch #view { top: calc(var(--top) + 56px); }
+        #touch #view, #touch #go { top: calc(var(--top) + 56px); }
+        #touch #go { right: calc(var(--right) + 56px); }
         #touch #mute { font-size: 22px; }
         #touch #mute.off { color: #ffffff80; text-decoration: line-through 2px; }
 
@@ -99,7 +108,13 @@
         #restart { margin-top: 6px; padding: 10px 0; }
         #menu small { position: static; margin-top: 14px; }
       }
+      @media (pointer: coarse) and (max-height: 400px) {
+        #menu h1 { font-size: 46px; }
+        #menu p { max-width: none; font-size: 15px; }
+        #menu table { margin: 10px 0 14px; }
+      }
       @media (pointer: coarse) and (orientation: portrait) {
+        #list { grid-template-columns: 1fr 1fr; }
         #speed { left: calc(var(--left) + 132px); right: calc(var(--right) + 80px); } /* between the stick and the buttons */
       }
     </style>
@@ -122,11 +137,17 @@
         <button id="act" data-key="KeyE" hidden></button>
         <button id="clock" class="small" data-key="KeyH" aria-label="Time of day"></button>
         <button id="view" class="small" data-key="KeyV" aria-label="The view from above">view</button>
+        <button id="go" class="small" data-key="KeyG" aria-label="Go to a place">go to</button>
         <button id="mute" class="small" data-key="KeyM" aria-label="Sound on or off">♪</button>
       </div>
       <div id="time" hidden>
         <button id="pause"></button>
         <input id="hour" type="range" min="0" max="23.95" step="0.05" aria-label="Time of day" />
+      </div>
+      <div id="sights" hidden>
+        <button id="leave" aria-label="Close">✕</button>
+        <h2>Go to</h2>
+        <div id="list"></div>
       </div>
     </div>
     <div id="menu">
@@ -136,6 +157,7 @@
         <tr><td>Move</td><td>Left thumb, push further to run</td></tr>
         <tr><td>Look</td><td>Right thumb</td></tr>
         <tr><td>Get in or out of the car</td><td>Yellow button</td></tr>
+        <tr><td>Straight to a place</td><td>“Go to”</td></tr>
         <tr><td>View from the Tour Bretagne, and back</td><td>“View”, then the yellow button</td></tr>
         <tr><td>Time of day</td><td>The clock</td></tr>
       </table>
@@ -143,6 +165,7 @@
         <tr><td>Move</td><td>WASD, ZQSD or arrows</td></tr>
         <tr><td>Look</td><td>Mouse</td></tr>
         <tr><td>Get in or out of the car</td><td>E</td></tr>
+        <tr><td>Straight to a place</td><td>G</td></tr>
         <tr><td>View from the Tour Bretagne, and back</td><td>V</td></tr>
         <tr><td>Time of day</td><td>H, or T for one hour later</td></tr>
         <tr><td>Sound on or off</td><td>M</td></tr>

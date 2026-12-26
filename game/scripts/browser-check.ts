@@ -79,6 +79,17 @@ await play(async (page) => {
   await sleep(500);
   await page.expect('V again leads back', '!game.high && game.focus.distanceTo(from_) < 0.5');
 
+  await page.hold(['KeyG'], 80);
+  await page.expect('G opens the list of places', '!document.getElementById("sights").hidden && document.querySelectorAll("#list button").length === game.city.index.sights.length + 1');
+  await page.shot('9-sights');
+  await page.evaluate('[...document.querySelectorAll("#list button")].find((b) => b.textContent === "Station").id = "pick_"; 0');
+  await page.press('pick_');
+  await page.until('!game.waiting && game.city.clear > 600', 20000);
+  await sleep(1500);
+  await page.expect('a button leads to the station, the car follows', 'document.getElementById("sights").hidden && Math.hypot(game.focus.x - 874, game.focus.z + 107) < 3 && game.car.pose.position.distanceTo(game.focus) < 22');
+  await page.expect('the leg starts again from there', 'tour.progress.from === "Station" && tour.seconds < 25');
+  await page.shot('10-station');
+
   await page.evaluate('window.first_ = tour.progress.next; 0');
   await page.evaluate(goTo(40));
   await sleep(600);

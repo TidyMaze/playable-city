@@ -265,6 +265,11 @@ Not faithful: the hall is empty of shops and ticket gates, the town hall cannot 
 
 **Choosing the time of day** (26 December 2026), on the owner's request. H (on a phone, the button that shows the clock, which replaces +1 h) opens a slider over the 24 hours and a pause button. T still skips an hour; held down, it runs on until released instead of piling up hours. The hour and the pause are kept when the page is left, no longer only on arrival at a place.
 
+**Straight to a place** (26 December 2026), on the owner's request. G (a button on a phone) opens the list of the 26 landmarks and of the top of the Tour Bretagne. One click and the player stands in front, facing it, with the car parked beside, or as near as there is level room. `sights` in the city file says where to stand. The current leg of the tour starts again from there, so its records stay honest. A test goes to all of them: right height, car within 22 m, free way ahead.
+
+- Found on the imitated phone: the finger that opened the list also pressed the place that appeared under it.
+- Known flaw, older than this: the surveyed altitude of the streets around Place Maréchal-Foch is 3 to 4 m too high, and the ground follows it. The west half of the square is a bump of 2 to 3 m.
+
 ## Sources
 
 - [BD TOPO](https://www.data.gouv.fr/datasets/bd-topo-r) and [LiDAR HD terrain model](https://www.data.gouv.fr/datasets/mnt-lidar-hd), IGN

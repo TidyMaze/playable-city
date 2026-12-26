@@ -2,7 +2,7 @@ import * as THREE from 'three';
 import RAPIER from '@dimforge/rapier3d-compat';
 import { Beacon } from './beacon.ts';
 import { ChaseCamera } from './chase-camera.ts';
-import type { City, Spawn } from './city.ts';
+import type { City, Sight, Spawn } from './city.ts';
 import { Daylight } from './daylight.ts';
 import { Game, IDLE, STEP } from './game.ts';
 import { Input } from './input.ts';
@@ -63,9 +63,9 @@ const lampMap = new LampMap();
 const beacon = tour && new Beacon(scene);
 const markers = { goal: new Marker(element('goal-marker')), car: new Marker(element('car-marker')) };
 const WALK_HELP = touchScreen ? 'Left thumb: move, push further to run\nRight thumb: look around'
-  : 'WASD / ZQSD  move\nShift  sprint\nSpace  jump\nV  the view from above\nH  the time of day\nClick  look with the mouse';
+  : 'WASD / ZQSD  move\nShift  sprint\nSpace  jump\nG  go to a place\nV  the view from above\nH  the time of day\nClick  look with the mouse';
 const DRIVE_HELP = touchScreen ? 'Left thumb: drive and steer, pull back to brake\nRight thumb: look around'
-  : 'WASD / ZQSD  drive\nSpace  handbrake\nR  put the car upright\nV  the view from above\nH  the time of day\nClick  look with the mouse';
+  : 'WASD / ZQSD  drive\nSpace  handbrake\nR  put the car upright\nG  go to a place\nV  the view from above\nH  the time of day\nClick  look with the mouse';
 const HELP_TIME = 15; // seconds on foot, then again in the car
 const CARD_TIME = 6;
 const helped = { walking: 0, driving: 0 };
@@ -114,15 +114,16 @@ function updateHud(dt: number) {
   element('card').classList.toggle('away', cardLeft <= 0);
 
   const action = game.high ? ['V', 'back down'] : game.overturned ? ['R', 'put the car upright'] : game.canEnter ? ['E', 'get in'] : game.canExit ? ['E', 'get out'] : undefined;
+  const word = game.waiting ? 'Loading…' : '';
   const onFoot = driving && !game.overturned && tour?.place.foot && tour.distance(game.focus) < 60;
   if (touchScreen) {
-    element('prompt').textContent = onFoot ? 'This place is reached on foot' : '';
+    element('prompt').textContent = onFoot ? 'This place is reached on foot' : word;
     element('jump').textContent = driving ? 'handbrake' : 'jump';
     element('view').hidden = game.high; // the way back is on the yellow button
     const button = element('act');
     button.hidden = !action;
     if (action) [button.dataset.key, button.textContent] = [`Key${action[0]}`, action[1]];
-  } else element('prompt').textContent = onFoot ? 'This place is reached on foot:  E  get out' : action?.join('  ') ?? '';
+  } else element('prompt').textContent = onFoot ? 'This place is reached on foot:  E  get out' : word || (action?.join('  ') ?? '');
 
   const away = car.pose.position.distanceTo(walker.pose.position);
   if (!driving && !game.high && away > 15) markers.car.update(chase.camera, car.mesh.position.clone().setY(car.mesh.position.y + 2.2), `Car  ${metres(away)}`);
@@ -139,11 +140,14 @@ function updateHud(dt: number) {
 let haze = 0; // metres at which the fog hides everything
 let high = false;
 let yawBelow = 0;
+const seenFrom = new THREE.Vector3();
 
-/** The fog hides what is not loaded yet, then draws back. */
+/** The fog hides what is not loaded yet, then draws back. After a jump, it starts again from there. */
 function clearUp(dt: number) {
-  const clear = Math.max(MIST, (game.city?.clear ?? quality.view) * HAZE);
-  haze = haze ? haze + Math.max(0, clear - haze) * (1 - Math.exp(-1.5 * dt)) : clear;
+  const clear = Math.max(MIST, (game.city ? Math.min(game.city.clear, game.city.view) : quality.view) * HAZE);
+  const jumped = seenFrom.distanceTo(game.focus) > 50;
+  seenFrom.copy(game.focus);
+  haze = haze && !jumped ? haze + Math.max(0, clear - haze) * (1 - Math.exp(-1.5 * dt)) : Math.min(haze || clear, clear);
   reach.value = haze;
   daylight.setFog(haze * (high ? 0.45 : 0.2), haze);
 }
@@ -155,7 +159,6 @@ function changeView(city: City) {
   else chase.yaw = yawBelow;
   Object.assign(chase.camera, high ? { near: 0.3, far: quality.farView } : { near: 0.1, far: 900 });
   city.view = high ? quality.farView : quality.view;
-  haze = Math.min(haze, Math.max(MIST, Math.min(city.clear, city.view) * HAZE));
 }
 
 function start() {
@@ -190,9 +193,12 @@ element('restart').addEventListener('click', () => {
   save({ next: 0, round: 0, best: tour!.progress.best });
   location.reload();
 });
+const PANELS: Record<string, string> = { KeyH: 'time', KeyG: 'sights' };
 addEventListener('keydown', ({ code, repeat }) => {
   if (code === 'KeyT' && !(repeat && daylight.skipping)) daylight.skip(1); // held down: hour after hour, until released
-  if (code === 'KeyH' && playing && !repeat) chooseTime(element('time').hidden === true);
+  const panel = PANELS[code];
+  if (panel && playing && !repeat) show(element(panel).hidden ? panel : undefined);
+  if (code === 'Escape' && !element('sights').hidden) show();
   if (code !== 'KeyM' || repeat) return;
   muted = !muted;
   element('mute').classList.toggle('off', muted);
@@ -205,15 +211,38 @@ element('mute').classList.toggle('off', muted);
 const hour = element('hour') as HTMLInputElement;
 const pause = element('pause');
 
-/** Open or close the time of day. The mouse belongs either to it or to the camera. */
-function chooseTime(open: boolean) {
-  element('time').hidden = !open;
+/** Open one panel, or none. The mouse belongs either to it or to the camera. */
+function show(open?: string) {
+  for (const panel of Object.values(PANELS)) element(panel).hidden = panel !== open;
   if (open) document.exitPointerLock?.(); // not on phones
   else input.look();
 }
 document.addEventListener('pointerlockchange', () => {
-  if (document.pointerLockElement) element('time').hidden = true;
+  if (document.pointerLockElement) for (const panel of Object.values(PANELS)) element(panel).hidden = true;
 });
+
+/** One button for each sight, and the best view first. */
+function listSights({ lookout, sights }: { lookout?: Sight; sights: Sight[] }) {
+  const add = (name: string, go: () => void) => {
+    const button = Object.assign(document.createElement('button'), { textContent: name });
+    button.addEventListener('click', () => {
+      go();
+      show();
+    });
+    element('list').append(button);
+  };
+  if (lookout) add(lookout.name, () => game.high || dispatchEvent(new KeyboardEvent('keydown', { code: 'KeyV' })));
+  for (const sight of sights) {
+    add(sight.name, () => {
+      game.goTo(sight);
+      yawBelow = chase.yaw = sight.heading;
+      tour!.leaveFrom(sight.name);
+    });
+  }
+}
+if (game.city) listSights(game.city.index);
+element('leave').addEventListener('click', () => show());
+
 hour.addEventListener('input', () => {
   daylight.set(Number(hour.value));
   showTime();

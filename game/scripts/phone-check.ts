@@ -103,6 +103,20 @@ await play(async (page) => {
   await page.evaluate('daylight.set(17); 0');
   await page.press('clock');
   await page.expect('the clock closes it', '!daylight.paused && document.getElementById("time").hidden');
+  await page.evaluate('chase.yaw = Math.atan2(game.focus.x - tour.place.x, game.focus.z - tour.place.z) + 1.6; 0');
+  await sleep(100);
+  await page.expect('what is to the right is told under the buttons', '((mark, button) => mark.left > innerWidth / 2 && mark.top > button.bottom)(document.getElementById("goal-marker").getBoundingClientRect(), document.getElementById("go").getBoundingClientRect())');
+  await page.press('go');
+  await page.expect('the list of places opens and can be read', '!document.getElementById("sights").hidden && (({ top, bottom, left, right }) => top >= 0 && left >= 0 && right <= innerWidth && bottom <= innerHeight)(document.getElementById("sights").getBoundingClientRect())');
+  await page.shot('phone-8-sights');
+  await page.fingers('touchStart', [400, 300]);
+  for (const y of [260, 200, 140, 80]) { await page.fingers('touchMove', [400, y]); await sleep(30); }
+  await page.fingers('touchEnd');
+  await sleep(500);
+  await page.expect('it scrolls under the finger, without going anywhere', 'document.getElementById("sights").scrollTop > 50 && !document.getElementById("sights").hidden');
+  await page.evaluate('document.getElementById("sights").scrollTop = 0; 0');
+  await page.press('leave');
+  await page.expect('and closes', 'document.getElementById("sights").hidden');
   await page.press('view');
   await page.until('game.high && game.city.clear === game.city.view', 40000);
   await sleep(2500);
@@ -130,6 +144,14 @@ await play(async (page) => {
   await page.evaluate('daylight.hour = 22; 0');
   await sleep(500);
   await page.shot('phone-5-night');
+  await page.press('go');
+  await page.shot('phone-9-sights-upright');
+  await page.evaluate('[...document.querySelectorAll("#list button")].find((b) => b.textContent === "Tour Bretagne").id = "pick_"; 0');
+  await page.press('pick_');
+  await page.until('!game.waiting && game.city.clear > 300', 20000);
+  await sleep(1000);
+  await page.expect('a finger picks a place', 'document.getElementById("sights").hidden && !game.driving && Math.hypot(game.focus.x + 188, game.focus.z + 155) < 3');
+  await tidy(page, 'over there');
 
   await page.evaluate('window.frame_ = renderer.domElement.width; renderer.render = ((draw) => function (...all) { draw.apply(this, all); const end = performance.now() + 60; while (performance.now() < end); })(renderer.render); 0');
   await sleep(6000);

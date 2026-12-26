@@ -59,6 +59,7 @@ export class TouchPad {
         send('keydown');
       });
       for (const end of ['pointerup', 'pointercancel']) button.addEventListener(end, () => send('keyup'));
+      button.addEventListener('touchend', (event) => event.preventDefault()); // no click: it would press what has just opened there
     }
   }
 

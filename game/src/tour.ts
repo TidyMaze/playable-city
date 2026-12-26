@@ -54,6 +54,12 @@ export class Tour {
     return Math.hypot(this.place.x - x, this.place.z - z);
   }
 
+  /** The current leg begins here and now: the player did not travel. */
+  leaveFrom(name: string) {
+    this.progress.from = name;
+    this.seconds = 0;
+  }
+
   step(dt: number, position: { x: number; z: number }, driving: boolean): Arrival | undefined {
     this.seconds += dt;
     const { place, seconds, progress } = this;

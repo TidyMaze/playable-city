@@ -14,6 +14,11 @@ export interface Spawn {
   heading: number;
 }
 
+/** Somewhere to stand, facing a landmark. */
+export interface Sight extends Spawn {
+  name: string;
+}
+
 export interface CityIndex {
   name: string;
   /** Tile side in metres. */
@@ -21,8 +26,10 @@ export interface CityIndex {
   /** Altitude below which there is no ground at all. */
   lowest: number;
   spawn: Spawn;
-  /** Where the shortcut to the best view leads. `y` is the floor. */
-  lookout?: Spawn & { name: string };
+  /** The best view. `y` is the floor. */
+  lookout?: Sight;
+  /** What the player can go straight to. `y` is about the ground. */
+  sights: Sight[];
   /** What there is to reach, in order. */
   places: Place[];
   /** Tile keys: "column_row", counted east and north from the origin. */

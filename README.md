@@ -4,7 +4,7 @@ Real cities, generated from public data, to drive and walk through in the browse
 
 **[Play it](https://tidymaze.github.io/playable-city/)** in the browser: keyboard and mouse on a computer, two thumbs on a phone or tablet.
 
-Follow a golden light through the city, on foot or by car, from one real place to the next. The whole municipality is there: 80,000 buildings, 190,000 trees, twenty-six modelled landmarks. Day turns into night in twelve minutes, or at will with the H key (the clock on a phone), which opens a slider and a pause button: street lamps, shop windows and the lights of the flats come on. V (the view button on a phone) leads to the top of the Tour Bretagne, more than 100 m above the streets, and back to where you were. See [PLAN.md](PLAN.md) for how it is made.
+Follow a golden light through the city, on foot or by car, from one real place to the next. The whole municipality is there: 80,000 buildings, 190,000 trees, twenty-six modelled landmarks. Day turns into night in twelve minutes, or at will with the H key (the clock on a phone), which opens a slider and a pause button: street lamps, shop windows and the lights of the flats come on. G (the go to button on a phone) leads straight to any of the landmarks, and V (the view button) leads to the top of the Tour Bretagne, more than 100 m above the streets, and back to where you were. See [PLAN.md](PLAN.md) for how it is made.
 
 ## Run it
 

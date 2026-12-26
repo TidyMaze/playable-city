@@ -1,6 +1,6 @@
 import * as THREE from 'three';
 import RAPIER from '@dimforge/rapier3d-compat';
-import { Car } from './car.ts';
+import { Car, CAR_SHAPE } from './car.ts';
 import { City, type ReadFile, type Spawn } from './city.ts';
 import type { Look } from './material.ts';
 import { TestGround } from './test-ground.ts';
@@ -12,6 +12,7 @@ const EXIT_SPEED = 3; // m/s
 const DROWNED = 4; // metres below the lowest ground
 const CAR_HEIGHT = 0.7; // metres from the ground to the car's centre
 const FALLEN = 3; // metres below the lookout
+const NEARBY = [4, 5.5, 7, 9, 12, 16, 20]; // metres from the player to the car that follows
 const REMEMBER = 1; // seconds between two remembered places
 
 export interface GameInput {
@@ -46,6 +47,8 @@ export class Game {
   private sinceRemembered = 0;
   /** What the player left to go up to the lookout. */
   private below?: { driving: boolean; feet: THREE.Vector3; heading: number };
+  /** Where the player is going, until there is ground to stand on. */
+  private landing?: Spawn;
 
   private constructor(spawn: Spawn) {
     this.world.timestep = STEP;
@@ -128,12 +131,71 @@ export class Game {
     walker.appear(new THREE.Vector3(x, y, z), heading);
   }
 
+  /** Straight to another place, on foot. The car follows if there is room for it. */
+  goTo(spot: Spawn) {
+    this.below = undefined;
+    this.car.halt();
+    this.driving = false;
+    this.walker.appear(new THREE.Vector3(spot.x, spot.y, spot.z), spot.heading);
+    this.landing = spot;
+  }
+
+  /** The ground is still loading: nothing moves. */
+  get waiting() {
+    return this.city !== undefined && !(this.landing ? this.city.isReady(this.focus) : this.city.isSolid(this.focus));
+  }
+
+  private land({ x, y, z, heading }: Spawn) {
+    const { walker, car } = this;
+    this.landing = undefined;
+    this.world.step(); // registers the new colliders for the queries
+    const feet = new THREE.Vector3(x, this.floor(x, y, z) ?? y, z);
+    walker.appear(feet, heading);
+    this.walkerPlaces = [{ point: walker.pose.position.clone(), heading }];
+    const room = this.findRoom(feet, heading);
+    if (!room) return;
+    car.body.setEnabled(true);
+    car.place(room.point, room.heading);
+    this.carPlaces = [room];
+  }
+
+  /** Altitude of the ground near this one, the player and the car left out. */
+  private floor(x: number, y: number, z: number) {
+    const solid = (collider: RAPIER.Collider) => collider.parent() === null || collider.parent()!.isFixed();
+    const hit = this.world.castRay(new RAPIER.Ray({ x, y: y + 2, z }, { x: 0, y: -1, z: 0 }), 5, true, undefined, undefined, undefined, undefined, solid);
+    return hit && y + 2 - hit.timeOfImpact;
+  }
+
+  /** Level room for the car around the player, beside or behind, so that it does not hide the view. */
+  private findRoom(feet: THREE.Vector3, heading: number): Place | undefined {
+    const up = new THREE.Vector3(0, 1, 0);
+    const shape = new RAPIER.Cuboid(CAR_SHAPE.x + 0.2, CAR_SHAPE.y, CAR_SHAPE.z + 0.2);
+    for (const away of NEARBY) for (const side of [90, -90, 120, -120, 150, -150, 180]) for (const turned of [0, Math.PI / 2]) {
+      const spot = new THREE.Vector3(0, 0, -away).applyAxisAngle(up, heading + THREE.MathUtils.degToRad(side)).add(feet);
+      const rotation = new THREE.Quaternion().setFromAxisAngle(up, heading + turned);
+      const wheels = [[-1, -1], [1, -1], [-1, 1], [1, 1]].map(([x, z]) => {
+        const wheel = new THREE.Vector3(x * CAR_SHAPE.x, 0, z * CAR_SHAPE.z).applyQuaternion(rotation).add(spot);
+        return this.floor(wheel.x, feet.y, wheel.z) ?? NaN;
+      });
+      const [low, high] = [Math.min(...wheels), Math.max(...wheels)];
+      if (!(high - low < 0.5)) continue; // too steep, or no ground
+      const body = spot.clone().setY(high + 0.3 + CAR_SHAPE.y);
+      if (this.world.intersectionWithShape(body, rotation, shape, undefined, undefined, undefined, this.car.body)) continue;
+      const eyes = feet.clone().setY(feet.y + 1.5);
+      const between = body.clone().sub(eyes);
+      const wall = this.world.castRay(new RAPIER.Ray(eyes, between.clone().normalize()), between.length(), true, undefined, undefined, undefined, this.walker.body,
+        (collider) => collider.parent() !== this.car.body);
+      if (!wall) return { point: spot.setY((low + high) / 2 + CAR_HEIGHT), heading: heading + turned };
+    }
+  }
+
   /** Advance one fixed step. `cameraYaw` makes walking relative to the view. */
   step(input: GameInput, cameraYaw: number) {
     const lookout = this.city?.index.lookout;
-    if (lookout && (input.climb || (this.high && this.focus.y < lookout.y - FALLEN))) this.climb(lookout);
+    if (lookout && !this.landing && (input.climb || (this.high && this.focus.y < lookout.y - FALLEN))) this.climb(lookout);
     this.city?.update(this.focus);
-    if (this.city && !this.city.isSolid(this.focus)) return; // wait rather than fall through
+    if (this.waiting) return; // rather than fall through
+    if (this.landing) this.land(this.landing);
     if (this.city) this.car.body.setEnabled(this.city.isSolid(this.car.pose.position)); // left behind: frozen
 
     if (input.use) {

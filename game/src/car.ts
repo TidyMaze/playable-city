@@ -3,6 +3,9 @@ import RAPIER from '@dimforge/rapier3d-compat';
 import { buildBodywork, buildWheel, headlamp, tailLamp } from './bodywork.ts';
 import { Pose } from './pose.ts';
 
+/** Half its width, height and length. */
+export const CAR_SHAPE = { x: 0.88, y: 0.53, z: 2.08 };
+
 export interface CarControls {
   /** -1 (brake, then reverse) to 1 (accelerate). */
   throttle: number;
