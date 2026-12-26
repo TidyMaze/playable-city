@@ -3,6 +3,7 @@ import RAPIER from '@dimforge/rapier3d-compat';
 import type { Game } from './game.ts';
 
 const RECENTER_DELAY = 1.2; // seconds without mouse movement
+const BREADTH = 0.42; // tangent of the angle seen on each side, at least: matters on a phone held upright
 
 /** Third-person camera: free orbit, drifts back behind the car, never enters walls. */
 export class ChaseCamera {
@@ -10,6 +11,7 @@ export class ChaseCamera {
   yaw: number;
   private pitch = -0.22;
   private distance = 4;
+  private angle = 60; // degrees from bottom to top
   private idle = RECENTER_DELAY;
 
   constructor(yaw: number) {
@@ -46,7 +48,8 @@ export class ChaseCamera {
     this.camera.position.copy(target).addScaledVector(back, this.distance);
     this.camera.lookAt(target);
     const fov = 60 + (driving ? Math.min(14, Math.abs(car.speed) * 0.4) : 0);
-    this.camera.fov += (fov - this.camera.fov) * (1 - Math.exp(-4 * dt));
+    this.angle += (fov - this.angle) * (1 - Math.exp(-4 * dt));
+    this.camera.fov = 2 * THREE.MathUtils.radToDeg(Math.atan(Math.max(Math.tan(THREE.MathUtils.degToRad(this.angle / 2)), BREADTH / this.camera.aspect)));
     this.camera.updateProjectionMatrix();
   }
 }

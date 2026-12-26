@@ -51,19 +51,20 @@ export class Daylight {
   private readonly sky: THREE.ShaderMaterial;
   private readonly pictured: THREE.Vector3;
 
-  /** `pictured`: direction to the sun in the picture of the sky. */
-  constructor(scene: THREE.Scene, picture: THREE.Texture, environment: THREE.Texture, pictured: THREE.Vector3, hour: number, shadows: number) {
+  /** `pictured`: direction to the sun in the picture of the sky. `shadows`: metres around the player, and texels across. `view`: metres. */
+  constructor(scene: THREE.Scene, picture: THREE.Texture, environment: THREE.Texture, pictured: THREE.Vector3, hour: number, shadows: { reach: number; texels: number }, view: number) {
     this.scene = scene;
     this.hour = hour;
     this.pictured = pictured;
-    this.fog = scene.fog = new THREE.Fog(0, 200, 980);
+    this.fog = scene.fog = new THREE.Fog(0, view * 0.2, view);
     scene.environment = environment;
 
     const { light } = this;
     light.castShadow = true;
-    light.shadow.mapSize.set(4096, 4096);
+    light.shadow.mapSize.setScalar(shadows.texels);
     light.shadow.normalBias = 0.08;
-    Object.assign(light.shadow.camera, { left: -shadows, right: shadows, top: shadows, bottom: -shadows, near: 1, far: 2 * DISTANCE });
+    const { reach } = shadows;
+    Object.assign(light.shadow.camera, { left: -reach, right: reach, top: reach, bottom: -reach, near: 1, far: 2 * DISTANCE });
 
     this.sky = skyMaterial(picture, Math.asin(pictured.y));
     const dome = new THREE.Mesh(new THREE.BoxGeometry(), this.sky);

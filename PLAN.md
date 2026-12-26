@@ -9,14 +9,14 @@ Project plan, 26 December 2026. Approved. Phases 0 to 3 are done.
 | City | Nantes (whole municipality, 65 km²), then other cities through the same pipeline |
 | Gameplay | Driving and walking, third-person view |
 | Loop | One mechanic: reach a real place (see section 2) |
-| Platform | Desktop browser, Three.js |
+| Platform | Browser, Three.js. Computers first, phones and tablets since the owner asked for them |
 | Style | Semi-realistic: real heights, real street plan, generic facades |
 | Players | Solo |
 | Ambition | Polished personal demo, zero budget, free data and assets |
 | Language | Repository and in-game text in English |
 | Principle | KISS: the simplest thing that plays |
 
-**Out of scope for the first version**: traffic, pedestrians, police, combat, money, interiors, multiplayer, mobile, online saves. The day/night cycle was added on the owner's request after phase 3.
+**Out of scope for the first version**: traffic, pedestrians, police, combat, money, interiors, multiplayer, online saves. The day/night cycle and touch screens were added on the owner's request after phase 3.
 
 The streets will therefore be empty. This is the most visible trade-off; traffic is the first candidate for later.
 
@@ -216,6 +216,13 @@ Not modelled: the underground part of the memorial, the inside of the Lieu Uniqu
 Published on GitHub Pages the same day: https://tidymaze.github.io/playable-city/ (233 MB, for a limit of 1 GB).
 
 Known gaps: some squares have patches of bare concrete (Place du Bouffay); large esplanades stay dark at night; the works are evocations, not copies.
+
+**Phones and tablets** (26 December 2026), on the owner's request.
+
+- Left thumb: a stick that appears where the thumb lands, to walk or to drive; pushed further, it sprints. Right thumb: the view. Buttons for the rest, which send the same key presses as a keyboard.
+- Lighter picture: 600 m of view instead of 1,000 m, shadows within 90 m instead of 170 m, ground and wall textures at half size, at most 1.5 pixels per point. Below 28 images per second for two seconds, the resolution drops one step.
+- The light of the sky is now stored in half floats: many phone chips cannot smooth full ones, and the city would have been almost black there.
+- Checked in Chrome imitating a phone without that ability, without mouse lock and without full screen (`npm run check:phone`). **Not tried on a real phone yet**, so its frame rate is unknown: a view holds about 1 million triangles.
 
 ## Sources
 

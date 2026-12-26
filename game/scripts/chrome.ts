@@ -8,12 +8,25 @@ import { setTimeout as sleep } from 'node:timers/promises';
 const CHROME = process.env.CHROME ?? 'C:/Program Files/Google/Chrome/Application/chrome.exe';
 const OUTPUT = resolve('browser-check');
 
+/** What an iPhone lacks: a mouse to lock, full screen for a page, smoothing of 32-bit float textures. */
+const LIKE_A_PHONE = `
+  delete Element.prototype.requestPointerLock;
+  delete Element.prototype.requestFullscreen;
+  const { getExtension } = WebGL2RenderingContext.prototype;
+  WebGL2RenderingContext.prototype.getExtension = function (name) { return name === 'OES_texture_float_linear' ? null : getExtension.call(this, name); };`;
+
+export interface Phone {
+  width: number;
+  height: number;
+}
+
 /**
  * Opens the running game, waits until it is playable, runs the session, always closes Chrome.
  * `uncapped` shows what the machine could do. Frames then pile up on the graphics card, which stalls when another program uses it.
  * `menu`: stay on the start screen.
+ * `phone`: a touch screen of this size, in CSS pixels.
  */
-export async function play(session: (page: Page) => Promise<void>, { query = '', uncapped = true, menu = false } = {}) {
+export async function play(session: (page: Page) => Promise<void>, { query = '', uncapped = true, menu = false, phone }: { query?: string; uncapped?: boolean; menu?: boolean; phone?: Phone } = {}) {
   await mkdir(OUTPUT, { recursive: true });
   const profile = await mkdtemp(join(tmpdir(), 'playable-city-'));
   const chrome = spawn(CHROME, [
@@ -33,6 +46,7 @@ export async function play(session: (page: Page) => Promise<void>, { query = '',
     const socket = new WebSocket(targets.find((target) => target.type === 'page')!.webSocketDebuggerUrl);
     await new Promise((done) => socket.addEventListener('open', done));
     const page = new Page(socket);
+    if (phone) await page.imitate(phone);
     await page.open(`http://localhost:5173/${query}`);
     if (!menu) await page.press('play');
     await session(page);
@@ -52,6 +66,7 @@ export class Page {
   private readonly waiting = new Map<number, (message: any) => void>();
   private readonly problems: string[] = [];
   private readonly socket: WebSocket;
+  private phone = false;
 
   constructor(socket: WebSocket) {
     this.socket = socket;
@@ -72,12 +87,30 @@ export class Page {
     });
   }
 
+  async imitate(phone: Phone) {
+    this.phone = true;
+    await this.send('Page.enable');
+    await this.send('Page.addScriptToEvaluateOnNewDocument', { source: LIKE_A_PHONE });
+    await this.send('Emulation.setTouchEmulationEnabled', { enabled: true, maxTouchPoints: 5 });
+    await this.turn(phone);
+  }
+
+  /** Another size of the phone's screen, such as when it is turned. */
+  turn({ width, height }: Phone) {
+    return this.send('Emulation.setDeviceMetricsOverride', { width, height, deviceScaleFactor: 3, mobile: true });
+  }
+
+  /** The fingers now on the screen, as [x, y]. Fewer than before: the last ones were lifted. */
+  fingers(type: 'touchStart' | 'touchMove' | 'touchEnd', ...points: [number, number][]) {
+    return this.send('Input.dispatchTouchEvent', { type, touchPoints: points.map(([x, y], id) => ({ x, y, id })) });
+  }
+
   async open(url: string) {
     await this.send('Runtime.enable');
     await this.send('Page.enable');
     await this.send('Emulation.setFocusEmulationEnabled', { enabled: true }); // key presses need a focused page
     await this.send('Page.bringToFront');
-    await this.send('Emulation.setDeviceMetricsOverride', { width: 1920, height: 1080, deviceScaleFactor: 1, mobile: false });
+    if (!this.phone) await this.send('Emulation.setDeviceMetricsOverride', { width: 1920, height: 1080, deviceScaleFactor: 1, mobile: false });
     const start = Date.now();
     await this.send('Page.navigate', { url });
     if (!(await this.until('typeof game === "object"', 20000))) throw new Error('The game did not start within 20 s');
@@ -116,7 +149,11 @@ export class Page {
   /** Click an element, for real: sound needs a genuine gesture. */
   async press(id: string) {
     const [x, y] = await this.evaluate(`(({ x, y, width, height }) => [x + width / 2, y + height / 2])(document.getElementById('${id}').getBoundingClientRect())`);
-    for (const type of ['mousePressed', 'mouseReleased']) await this.send('Input.dispatchMouseEvent', { type, x, y, button: 'left', clickCount: 1 });
+    if (this.phone) {
+      await this.fingers('touchStart', [x, y]);
+      await sleep(60);
+      await this.fingers('touchEnd');
+    } else for (const type of ['mousePressed', 'mouseReleased']) await this.send('Input.dispatchMouseEvent', { type, x, y, button: 'left', clickCount: 1 });
     await sleep(200);
   }
 

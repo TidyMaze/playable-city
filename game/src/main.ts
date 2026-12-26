@@ -6,25 +6,32 @@ import type { Spawn } from './city.ts';
 import { Daylight } from './daylight.ts';
 import { Game, IDLE, STEP } from './game.ts';
 import { Input } from './input.ts';
-import { pixels } from './lamps.ts';
+import { pixels, reach } from './lamps.ts';
 import { Marker } from './marker.ts';
 import { loadLook } from './material.ts';
 import { LampMap, night } from './night.ts';
 import { Sound } from './sound.ts';
+import { touchScreen } from './touch.ts';
 import { Tour, type Arrival, type Progress } from './tour.ts';
 
 const element = (id: string) => document.getElementById(id)!;
 
+/** A phone shows less of the city, with fewer pixels, smaller shadows and textures. Distances in metres. */
+const quality = touchScreen
+  ? { pixelRatio: 1.5, view: 600, shadows: { reach: 90, texels: 2048 }, textures: 0.5 as const }
+  : { pixelRatio: 2, view: 1000, shadows: { reach: 170, texels: 4096 }, textures: 1 as const };
+const HAZE = 0.98; // share of the view where the fog has hidden everything
+
 await RAPIER.init();
 
 const renderer = new THREE.WebGLRenderer({ antialias: true, powerPreference: 'high-performance' });
-renderer.setPixelRatio(Math.min(devicePixelRatio, 2));
+renderer.setPixelRatio(Math.min(devicePixelRatio, quality.pixelRatio));
 renderer.shadowMap.enabled = true;
 renderer.toneMapping = THREE.ACESFilmicToneMapping;
 renderer.setClearColor(0, 0); // the lamp map starts from nothing
 document.body.prepend(renderer.domElement);
 
-const { look, sky, environment, sun, time } = await loadLook(`${import.meta.env.BASE_URL}textures/`, renderer);
+const { look, sky, environment, sun, time } = await loadLook(`${import.meta.env.BASE_URL}textures/`, renderer, quality.textures);
 const testing = new URLSearchParams(location.search).has('test-ground');
 const read = async (name: string) => {
   const response = await fetch(`${import.meta.env.BASE_URL}cities/nantes/${name}`);
@@ -41,20 +48,23 @@ const game = testing ? Game.onTestGround()
     element('play').textContent = 'The city could not be loaded. Reload the page to try again.';
     throw error;
   });
+if (game.city) game.city.view = quality.view;
 const tour = game.city && new Tour(game.city.index.places, saved?.progress);
-const input = new Input(renderer.domElement);
+const input = new Input(renderer.domElement, element('touch'));
 const chase = new ChaseCamera(game.walker.heading);
 const { scene } = game;
 
 const START = 16; // o'clock, the first time
-const SHADOWS = 170; // metres around the player
-const daylight = new Daylight(scene, sky, environment, sun, saved?.hour ?? START, SHADOWS);
+const daylight = new Daylight(scene, sky, environment, sun, saved?.hour ?? START, quality.shadows, quality.view * HAZE);
+reach.value = quality.view * HAZE;
 const lampMap = new LampMap();
 
 const beacon = tour && new Beacon(scene);
 const markers = { goal: new Marker(element('goal-marker')), car: new Marker(element('car-marker')) };
-const WALK_HELP = 'WASD / ZQSD  move\nShift  sprint\nSpace  jump\nClick  look with the mouse';
-const DRIVE_HELP = 'WASD / ZQSD  drive\nSpace  handbrake\nR  put the car upright\nClick  look with the mouse';
+const WALK_HELP = touchScreen ? 'Left thumb: move, push further to run\nRight thumb: look around'
+  : 'WASD / ZQSD  move\nShift  sprint\nSpace  jump\nClick  look with the mouse';
+const DRIVE_HELP = touchScreen ? 'Left thumb: drive and steer, pull back to brake\nRight thumb: look around'
+  : 'WASD / ZQSD  drive\nSpace  handbrake\nR  put the car upright\nClick  look with the mouse';
 const HELP_TIME = 15; // seconds on foot, then again in the car
 const CARD_TIME = 6;
 const helped = { walking: 0, driving: 0 };
@@ -101,11 +111,15 @@ function updateHud(dt: number) {
   element('controls').style.opacity = helped[mode] < HELP_TIME ? '1' : '0';
   element('card').classList.toggle('away', cardLeft <= 0);
 
-  const onFoot = driving && tour?.place.foot && tour.distance(game.focus) < 60;
-  element('prompt').textContent = game.overturned ? 'R  put the car upright'
-    : game.canEnter ? 'E  get in'
-    : onFoot ? 'This place is reached on foot:  E  get out'
-    : game.canExit ? 'E  get out' : '';
+  const action = game.overturned ? ['R', 'put the car upright'] : game.canEnter ? ['E', 'get in'] : game.canExit ? ['E', 'get out'] : undefined;
+  const onFoot = driving && !game.overturned && tour?.place.foot && tour.distance(game.focus) < 60;
+  if (touchScreen) {
+    element('prompt').textContent = onFoot ? 'This place is reached on foot' : '';
+    element('jump').textContent = driving ? 'handbrake' : 'jump';
+    const button = element('act');
+    button.hidden = !action;
+    if (action) [button.dataset.key, button.textContent] = [`Key${action[0]}`, action[1]];
+  } else element('prompt').textContent = onFoot ? 'This place is reached on foot:  E  get out' : action?.join('  ') ?? '';
 
   const away = car.pose.position.distanceTo(walker.pose.position);
   if (!driving && away > 15) markers.car.update(chase.camera, car.mesh.position.clone().setY(car.mesh.position.y + 2.2), `Car  ${metres(away)}`);
@@ -125,6 +139,7 @@ function start() {
   element('playing').hidden = false;
   input.read(); // forget what was pressed in the menu
   input.look();
+  if (touchScreen) document.documentElement.requestFullscreen?.().catch(() => {}); // not on iPhones
   const { x, z } = game.focus;
   if (tour) chase.yaw = Math.atan2(x - tour.place.x, z - tour.place.z); // facing the light
   sound = new Sound();
@@ -154,9 +169,12 @@ addEventListener('keydown', ({ code, repeat }) => {
   if (code === 'KeyT') daylight.skip(1);
   if (code !== 'KeyM' || repeat) return;
   muted = !muted;
+  element('mute').classList.toggle('off', muted);
   localStorage.setItem('muted', muted ? 'yes' : 'no');
   if (sound) sound.muted = muted;
 });
+
+element('mute').classList.toggle('off', muted);
 
 function resize() {
   renderer.setSize(innerWidth, innerHeight);
@@ -170,6 +188,16 @@ let last = performance.now();
 let pending = 0;
 let frames = 0;
 let fpsSince = last;
+let slow = 0; // half seconds in a row
+
+/** Fewer pixels for a phone that cannot keep up. */
+function keepUp(fps: number) {
+  slow = playing && fps < 28 ? slow + 1 : 0;
+  if (slow < 4 || renderer.getPixelRatio() <= 0.75) return;
+  slow = 0;
+  renderer.setPixelRatio(Math.max(0.75, renderer.getPixelRatio() * 0.85));
+  resize();
+}
 
 renderer.setAnimationLoop((now: number) => {
   const dt = Math.min(0.1, Math.max(0, (now - last) / 1000));
@@ -197,7 +225,9 @@ renderer.setAnimationLoop((now: number) => {
 
   frames++;
   if (now - fpsSince > 500) {
-    if (import.meta.env.DEV) element('fps').textContent = `${Math.round((frames * 1000) / (now - fpsSince))} fps`;
+    const fps = (frames * 1000) / (now - fpsSince);
+    if (touchScreen) keepUp(fps);
+    if (import.meta.env.DEV) element('fps').textContent = `${Math.round(fps)} fps`;
     element('street').textContent = [daylight.clock, game.city?.streetAt(game.focus)].filter(Boolean).join('  ·  ');
     frames = 0;
     fpsSince = now;

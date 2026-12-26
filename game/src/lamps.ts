@@ -51,18 +51,20 @@ const metal = litByLamps(new THREE.MeshStandardMaterial({ vertexColors: true, ro
 
 /** Height of the drawing in pixels: glows are sized in metres. */
 export const pixels = { value: 1080 };
+/** Metres at which the glows have faded away. */
+export const reach = { value: 980 };
 
 const glow = new THREE.ShaderMaterial({
-  uniforms: { dark: night.dark, pixels },
+  uniforms: { dark: night.dark, pixels, reach },
   vertexShader: /* glsl */ `
-    uniform float dark, pixels;
+    uniform float dark, pixels, reach;
     varying float strength;
     void main() {
       vec4 seen = modelViewMatrix * vec4(position, 1.0);
       float away = length(seen.xyz);
       gl_Position = projectionMatrix * vec4(seen.xyz * (1.0 - min(0.6, away * 0.5) / away), 1.0); // in front of its own bulb
       gl_PointSize = max(2.5, 2.6 * pixels * projectionMatrix[1][1] * 0.5 / away);
-      strength = dark * (1.0 - smoothstep(250.0, 980.0, away));
+      strength = dark * (1.0 - smoothstep(reach * 0.25, reach, away));
     }`,
   fragmentShader: /* glsl */ `
     varying float strength;

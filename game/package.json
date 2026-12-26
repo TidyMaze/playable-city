@@ -10,6 +10,7 @@
     "preview": "vite preview",
     "test": "node --test \"tests/*.test.ts\"",
     "check:browser": "node scripts/browser-check.ts",
+    "check:phone": "node scripts/phone-check.ts",
     "views": "node scripts/views.ts",
     "crossing": "node scripts/crossing.ts"
   },

@@ -2,9 +2,9 @@
 
 Real cities, generated from public data, to drive and walk through in the browser. Nantes first.
 
-**[Play it](https://tidymaze.github.io/playable-city/)** in a desktop browser, with a keyboard and a mouse.
+**[Play it](https://tidymaze.github.io/playable-city/)** in the browser: keyboard and mouse on a computer, two thumbs on a phone or tablet.
 
-Follow a golden light through the city, on foot or by car, from one real place to the next. The whole municipality is there: 80,000 buildings, 190,000 trees, twenty modelled landmarks. Day turns into night in twelve minutes, or one hour at a time with the T key: street lamps, shop windows and the lights of the flats come on. See [PLAN.md](PLAN.md) for how it is made.
+Follow a golden light through the city, on foot or by car, from one real place to the next. The whole municipality is there: 80,000 buildings, 190,000 trees, twenty modelled landmarks. Day turns into night in twelve minutes, or one hour at a time with the T key (the +1 h button on a phone): street lamps, shop windows and the lights of the flats come on. See [PLAN.md](PLAN.md) for how it is made.
 
 ## Run it
 
@@ -27,7 +27,8 @@ npm run dev            # then open http://localhost:5173, or http://localhost:51
 
 ```
 npm test               # driving, walking, streets, bridges and the time of day, no browser needed
-npm run check:browser  # scripted session in headless Chrome (this one and the next two need the dev server)
+npm run check:browser  # scripted session in headless Chrome (this one and the next three need the dev server)
+npm run check:phone    # the same with fingers, on an emulated phone
 npm run views          # screenshots of known places, to compare with reality (at night: npm run views -- 22)
 npm run crossing       # frame times while crossing the city at 144 km/h
 npm run deploy         # build and publish to the gh-pages branch

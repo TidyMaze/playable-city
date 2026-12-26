@@ -4,7 +4,8 @@
 - KISS: read PLAN.md first, build only the current phase, no speculative features.
 - Real units everywhere: metres, kilograms, seconds. Y is up, a car's nose points to -Z.
 - `game/src/game.ts` and what it imports must not touch the DOM, so tests run in Node.
-- Before calling a step done, in `game/`: `npm test`, `npm run build`, `npm run check:browser`, and look at the screenshots.
+- Before calling a step done, in `game/`: `npm test`, `npm run build`, `npm run check:browser`, `npm run check:phone`, and look at the screenshots.
+- Touch screens: `game/src/touch.ts` turns fingers into the same input, its buttons send key presses. `quality` in `main.ts` says what a phone draws less of.
 - After a pipeline change: `uv run build.py nantes --full` in `pipeline/` (about five minutes, erases and rewrites `game/public/cities/nantes`), then also `npm run views` and `npm run crossing`.
 - Landmarks: `cities/nantes.toml` says where, `pipeline/landmarks.py`, `monuments.py` and `passage.py` say what, `shapes.py` holds the building bricks. Each has a view of its own: `npm run views -- graslin elephant`.
 - Night: `pipeline/lighting.py` places the lamps, `game/src/night.ts` lights the city with them, `game/src/daylight.ts` holds the clock, sun, moon and sky. Look at both: `npm run views -- 13 graslin` and `npm run views -- 22 graslin`.

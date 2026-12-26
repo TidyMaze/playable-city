@@ -15,14 +15,16 @@ export function plainLook(): Look {
   return { city: plain(), water: plain(), leaves: plain(), bark: plain() };
 }
 
-/** Pixels of a tall image made of square layers. */
-async function pixels(url: string) {
+/** Pixels of a tall image made of square layers. Halving the size keeps the layers apart. */
+async function pixels(url: string, scale = 1) {
   const response = await fetch(url);
   if (!response.ok) throw new Error(`${url}: HTTP ${response.status}`);
   const bitmap = await createImageBitmap(await response.blob(), { colorSpaceConversion: 'none' });
-  const context = new OffscreenCanvas(bitmap.width, bitmap.height).getContext('2d', { willReadFrequently: true })!;
-  context.drawImage(bitmap, 0, 0);
-  return context.getImageData(0, 0, bitmap.width, bitmap.height);
+  const [width, height] = [bitmap.width * scale, bitmap.height * scale];
+  const context = new OffscreenCanvas(width, height).getContext('2d', { willReadFrequently: true })!;
+  context.drawImage(bitmap, 0, 0, width, height);
+  bitmap.close();
+  return context.getImageData(0, 0, width, height);
 }
 
 function layers(image: ImageData, colour: boolean) {
@@ -37,11 +39,11 @@ function layers(image: ImageData, colour: boolean) {
   return texture;
 }
 
-/** Load the sky and every texture. */
-export async function loadLook(folder: string, renderer: THREE.WebGLRenderer) {
+/** Load the sky and every texture. `scale`: 0.5 for ground, walls and roofs in a quarter of the memory. */
+export async function loadLook(folder: string, renderer: THREE.WebGLRenderer, scale: 0.5 | 1) {
   const [surfaceColour, surfaceNormal, facadeColour, facadeNormal, facadeData, leaves, sky, light] = await Promise.all([
-    pixels(`${folder}surface-colour.webp`),
-    pixels(`${folder}surface-normal.webp`),
+    pixels(`${folder}surface-colour.webp`, scale),
+    pixels(`${folder}surface-normal.webp`, scale),
     pixels(`${folder}facade-colour.webp`),
     pixels(`${folder}facade-normal.webp`),
     pixels(`${folder}facade-data.webp`),
@@ -71,7 +73,9 @@ export async function loadLook(folder: string, renderer: THREE.WebGLRenderer) {
   const turn = (((brightest / 4) % width) / width - 0.5) * 2 * Math.PI;
   const rise = (0.5 - Math.floor(brightest / 4 / width) / height) * Math.PI;
   const sun = new THREE.Vector3(Math.cos(rise) * Math.cos(turn), Math.sin(rise), Math.cos(rise) * Math.sin(turn));
-  for (let i = 0; i < values.length; i++) values[i] = Math.min(values[i], 6);
+  // Half floats: the graphics chips of most phones cannot smooth full ones, and would light nothing.
+  Object.assign(light.image, { data: Uint16Array.from(values, (value) => THREE.DataUtils.toHalfFloat(Math.min(value, 6))) });
+  light.type = THREE.HalfFloatType;
   const generator = new THREE.PMREMGenerator(renderer);
   const environment = generator.fromEquirectangular(light).texture;
   generator.dispose();

@@ -2,7 +2,10 @@
 <html lang="en">
   <head>
     <meta charset="utf-8" />
-    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
+    <meta name="mobile-web-app-capable" content="yes" />
+    <meta name="apple-mobile-web-app-capable" content="yes" />
+    <meta name="theme-color" content="#0d131c" />
     <title>Playable City: Nantes</title>
     <link rel="icon" href="data:," />
     <style>
@@ -40,6 +43,56 @@
       #play:disabled { background: #ffffff2e; color: #fff !important; cursor: default; }
       #restart { margin-top: 14px; padding: 6px 0; background: none; text-decoration: underline; }
       #menu small { position: absolute; bottom: 20px; opacity: 0.8; }
+      .fingers { display: none; }
+
+      /* Touch screens. The thumbs own the lower corners, so everything to read goes to the top. */
+      @media (pointer: coarse) {
+        html, body { touch-action: none; overscroll-behavior: none; user-select: none; -webkit-user-select: none; -webkit-touch-callout: none; -webkit-tap-highlight-color: transparent; }
+        body { --left: max(16px, env(safe-area-inset-left)); --right: max(16px, env(safe-area-inset-right)); --top: max(12px, env(safe-area-inset-top)); --bottom: max(20px, env(safe-area-inset-bottom)); }
+        .keys { display: none; }
+        .fingers { display: table; }
+        #goal { left: var(--left); right: 140px; top: var(--top); text-align: left; font-size: 14px; }
+        #goal b { font-size: 18px; }
+        #street { left: var(--left); right: 140px; top: calc(var(--top) + 50px); font-size: 14px; }
+        #fps { top: calc(var(--top) + 48px); right: var(--right); font-size: 12px; }
+        #speed { left: 0; right: 0; bottom: var(--bottom); text-align: center; font-size: 30px; line-height: 1; }
+        #controls { left: 16px; right: 16px; bottom: auto; top: calc(var(--top) + 96px); text-align: center; font-size: 15px; }
+        #prompt { bottom: 30%; font-size: 17px; }
+        .marker { padding: 2px 10px; font-size: 14px; }
+        #car-marker { font-size: 13px; }
+        #card { top: calc(var(--top) + 84px); width: min(440px, 88vw); padding: 12px 20px; font-size: 14px; }
+        #card h2 { font-size: 21px; }
+        #card strong { margin: 2px 0; font-size: 17px; }
+
+        #pad { position: fixed; inset: 0; }
+        #stick { position: fixed; left: calc(var(--left) + 74px); bottom: calc(var(--bottom) + 74px); width: 112px; height: 112px; margin: 0 0 -58px -58px;
+          border: 2px solid #ffffff80; border-radius: 50%; background: #10161f40; pointer-events: none; }
+        #stick i { position: absolute; left: 30px; top: 30px; width: 52px; height: 52px; border-radius: 50%; background: #ffffffa6; }
+        #stick.sprint { border-color: #ffb21f; }
+        #stick.sprint i { background: #ffb21f; }
+        #touch button { position: fixed; right: var(--right); width: 80px; height: 80px; padding: 4px; box-sizing: border-box; border: 2px solid #ffffff80; border-radius: 50%;
+          background: #10161f73; color: #fff; font: 600 14px/1.15 system-ui, sans-serif; }
+        #touch button::first-letter { text-transform: uppercase; }
+        #touch button:active { background: #ffffff59; }
+        #touch #jump { bottom: var(--bottom); }
+        #touch #act { bottom: calc(var(--bottom) + 94px); border-color: #ffb21f; background: #ffb21f; color: #241800; }
+        #touch .small { top: var(--top); width: 46px; height: 46px; padding: 0; }
+        #touch #later { right: calc(var(--right) + 56px); }
+        #touch #mute { font-size: 22px; }
+        #touch #mute.off { color: #ffffff80; text-decoration: line-through 2px; }
+
+        #menu { justify-content: safe center; padding: 16px max(24px, env(safe-area-inset-right)) 16px max(24px, env(safe-area-inset-left)); overflow-y: auto; touch-action: pan-y;
+          background: linear-gradient(90deg, #0d131ce6, #0d131cb3 50%, #0d131c33); }
+        #menu h1 { font-size: clamp(56px, 13vmin, 110px); }
+        #menu p { margin-top: 10px; font-size: 17px; }
+        #menu table { margin: 14px 0 18px; font-size: 15px; }
+        #menu td { padding-right: 18px; vertical-align: top; }
+        #restart { margin-top: 6px; padding: 10px 0; }
+        #menu small { position: static; margin-top: 14px; }
+      }
+      @media (pointer: coarse) and (orientation: portrait) {
+        #speed { left: calc(var(--left) + 132px); right: calc(var(--right) + 80px); } /* between the stick and the buttons */
+      }
     </style>
   </head>
   <body>
@@ -53,11 +106,24 @@
       <div id="car-marker" class="hud marker" hidden></div>
       <div id="goal-marker" class="hud marker" hidden></div>
       <div id="card" class="hud away"></div>
+      <div id="touch" hidden>
+        <div id="pad"></div>
+        <div id="stick"><i></i></div>
+        <button id="jump" data-key="Space"></button>
+        <button id="act" data-key="KeyE" hidden></button>
+        <button id="later" class="small" data-key="KeyT" aria-label="One hour later">+1 h</button>
+        <button id="mute" class="small" data-key="KeyM" aria-label="Sound on or off">♪</button>
+      </div>
     </div>
     <div id="menu">
       <h1>Nantes</h1>
       <p>Follow the golden light from place to place. On foot or by car, any way you like.</p>
-      <table>
+      <table class="fingers">
+        <tr><td>Move</td><td>Left thumb, push further to run</td></tr>
+        <tr><td>Look</td><td>Right thumb</td></tr>
+        <tr><td>Get in or out of the car</td><td>Yellow button</td></tr>
+      </table>
+      <table class="keys">
         <tr><td>Move</td><td>WASD, ZQSD or arrows</td></tr>
         <tr><td>Look</td><td>Mouse</td></tr>
         <tr><td>Get in or out of the car</td><td>E</td></tr>
