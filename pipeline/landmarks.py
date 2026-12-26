@@ -6,9 +6,10 @@ from dataclasses import replace
 import numpy as np
 import shapely
 
-from castle import castle
 from buildings import CHURCH, NOBLE, OFFICE, PALACE, TUFFEAU, Block, Building, add_hip
+from castle import castle
 from ground import Terrain
+from halls import halls
 from mesh import ASHLAR, CONCRETE, GRASS, PLASTER, ROOFING, RUBBLE, SLATE, Mesh, Surface, polygons, surface, triangulate
 from shapes import Frame, beam, block, lathe, lift, pitched, portico, statue, tube
 
@@ -309,6 +310,6 @@ def nothing(mesh: Mesh, terrain: Terrain, building: Building, block_: Block):
 
 
 SHAPES: dict[str, Callable] = {
-    "cathedral": cathedral, "tower block": tower_block, "castle": castle, "theatre": theatre, "courthouse": courthouse, "museum": museum,
+    "cathedral": cathedral, "tower block": tower_block, "castle": castle, "halls": halls, "theatre": theatre, "courthouse": courthouse, "museum": museum,
     "basilica": basilica, "domed church": domed_church, "stadium": stadium, "nothing": nothing, "covered": nothing,
 }
