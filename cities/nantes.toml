@@ -113,6 +113,8 @@ BATIMENT0000000302931852 = "nothing"
 BATIMENT0000000302931853 = "nothing"
 BATIMENT0000000302931854 = "nothing"
 BATIMENT0000000302923132 = "halls"
+BATIMENT0000000302931256 = "belfry church"
+BATIMENT0000000302930989 = "exchange"
 BATIMENT0000000302923531 = "domed church"
 BATIMENT0000000302923530 = "nothing"
 BATIMENT0000000303963017 = "museum"
@@ -122,9 +124,18 @@ BATIMENT0000000304022001 = "nothing"
 # Ground to level, where the survey left bumps: centre, a point ahead, half length, half width, altitude.
 level = [[358000, 6693771, 358012.9, 6693870.2, 74, 56, 25.2]] # the pitch of La Beaujoire
 
+# What the survey does not say about some squares, by kind of cover in pipeline/ground.py: outlines, as x, y, x, y...
+[landmarks.ground]
+pavement = [
+  [355548, 6689285, 355618, 6689285, 355618, 6689350, 355548, 6689350], # Place du Bouffay
+  [355168, 6689128, 355240, 6689128, 355240, 6689205, 355168, 6689205], # Place du Commerce
+  [355835, 6689795, 355905, 6689795, 355905, 6689870, 355835, 6689870], # Place Marechal-Foch
+]
+
 # Free-standing ones: Lambert-93 position, then a point they face when that matters.
 [landmarks.monuments]
 fountain = [[355186, 6689305]]
+"royal column" = [[355868.1, 6689830.2, 355868.1, 6689800]]
 passage = [[355044.0, 6689228.2, 355136.7, 6689180.8]] # from the front in rue Santeuil to the one in rue de la Fosse
 "biscuit tower" = [[356111, 6689365.5]]
 elephant = [[354555, 6688430, 354426, 6688401]]

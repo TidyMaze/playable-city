@@ -7,9 +7,9 @@
 - Before calling a step done, in `game/`: `npm test`, `npm run build`, `npm run check:browser`, `npm run check:phone`, and look at the screenshots.
 - Touch screens: `game/src/touch.ts` turns fingers into the same input, its buttons send key presses. `quality` in `main.ts` says what a phone draws less of.
 - After a pipeline change: `uv run build.py nantes --full` in `pipeline/` (about five minutes, erases and rewrites `game/public/cities/nantes`), then also `npm run views` and `npm run crossing`.
-- Landmarks: `cities/nantes.toml` says where, `pipeline/landmarks.py`, `monuments.py` and `passage.py` say what, `shapes.py` holds the building bricks. Each has a view of its own: `npm run views -- graslin elephant`.
+- Landmarks: `cities/nantes.toml` says where, `pipeline/landmarks.py`, `monuments.py`, `castle.py`, `halls.py` and `passage.py` say what, `shapes.py` holds the building bricks. Each has a view of its own: `npm run views -- graslin elephant`.
 - Night: `pipeline/lighting.py` places the lamps, `game/src/night.ts` lights the city with them, `game/src/daylight.ts` holds the clock, sun, moon and sky. Look at both: `npm run views -- 13 graslin` and `npm run views -- 22 graslin`.
-- `making a tile solid is quick` measures time: run the tests with nothing heavy beside them.
+- `making a tile solid is quick` measures time: run the tests with nothing heavy beside them. If it still fails, a landmark is too heavy: mark what nobody can touch with `@ornament` (`pipeline/mesh.py`).
 - The places of the tour are in `cities/nantes.toml` too. After changing them: `uv run build.py nantes --index` (seconds).
 - `npm run deploy` publishes `game/` with its tiles to the `gh-pages` branch. Only when asked to.
 - Pipeline coordinates are Lambert-93 (east, north, height). Game axes: x = east - origin, z = -(north - origin), y = height.

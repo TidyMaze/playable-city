@@ -6,7 +6,7 @@ Heights were surveyed from the air, the rest was read from photographs.
 import numpy as np
 
 from buildings import OFFICE
-from mesh import ASHLAR, CONCRETE, PLASTER, Mesh, glowing, surface
+from mesh import ASHLAR, CONCRETE, PLASTER, Mesh, glowing, ornament, surface
 from shapes import Frame, beam, block
 
 # u runs south along the halls, v is measured eastwards from their western edge.
@@ -23,7 +23,6 @@ LAMP = glowing(0xE8E2D0)
 
 def halls(mesh: Mesh, terrain, building, block_):
     ground = float(terrain.height(HALLS([(LENGTH / 2, 26)]))[0])
-    line = lambda a, b, size, cover: beam(mesh, *HALLS.space([a, b]), size, cover)
     frames = np.linspace(0, LENGTH, BAYS + 1)
 
     for v in ROWS:  # two legs side by side carry the crane beam, a third one the roof
@@ -31,11 +30,24 @@ def halls(mesh: Mesh, terrain, building, block_):
         for u in frames:
             for side in (-0.7, 0.7):
                 mesh.box(HALLS([(u, v + side)])[0], HALLS.u, 0.55, 0.45, ground - 1, RAIL, cover)
+        for side in (-0.7, 0.7):
+            block(mesh, HALLS.rectangle(-0.4, LENGTH + 0.4, v + side - 0.3, v + side + 0.3), RAIL, RAIL + 0.9, cover, under=True)
+    for u in frames[4:]:
+        mesh.box(HALLS([(u, 59)])[0], HALLS.u, 0.5, 0.5, ground - 1, 16.3, RAW)
+    roof(mesh, ground, frames)
+    gallery(mesh, ground)
+    workshop(mesh, ground)
+
+
+@ornament
+def roof(mesh: Mesh, ground: float, frames: np.ndarray):
+    line = lambda a, b, size, cover: beam(mesh, *HALLS.space([a, b]), size, cover)
+    for v in ROWS:
+        cover = STEEL if v == 0.6 else RAW
+        for u in frames:
             for z in np.arange(ground + 3.4, RAIL - 1, 3.4):
                 mesh.box(HALLS([(u, v)])[0], HALLS.u, 0.4, 1.4, z, z + 0.4, cover)
             mesh.box(HALLS([(u, v)])[0], HALLS.u, 0.5, 0.5, RAIL, 19.6, cover)
-        for side in (-0.7, 0.7):
-            block(mesh, HALLS.rectangle(-0.4, LENGTH + 0.4, v + side - 0.3, v + side + 0.3), RAIL, RAIL + 0.9, cover, under=True)
         line((0, v, 19.4), (LENGTH, v, 19.4), 0.35, STEEL)
 
     for left, low, top, high, right, low2 in NAVES:
@@ -58,15 +70,11 @@ def halls(mesh: Mesh, terrain, building, block_):
 
     # A lower roof on the river side of the island, on a row of single posts.
     for u in frames[4:]:
-        mesh.box(HALLS([(u, 59)])[0], HALLS.u, 0.5, 0.5, ground - 1, 16.3, RAW)
         line((u, 52, 19.2), (u, 59.4, 16.4), 0.2, STEEL)
     for v in (54.5, 57, 59.2):
         z = 19.2 - (v - 52) * 0.378
         line((frames[4], v, z - 0.06), (LENGTH, v, z - 0.06), 0.13, STEEL)
     glaze(mesh, 52, 19.2, 59.6, 16.33, frames[4], LENGTH, PALE_GLASS)
-
-    gallery(mesh, ground)
-    workshop(mesh, ground)
 
 
 def glaze(mesh: Mesh, v0, z0, v1, z1, u0, u1, cover):

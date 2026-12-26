@@ -14,7 +14,7 @@ SQUARE = 23  # metres between the lanterns of a paved square
 POST, HIDDEN = 0, 1  # kinds: a lamp on its post, or light without a visible source
 
 # Free-standing landmarks to light up: how far from their centre the lights stand, and how high they reach.
-FLOODLIT = {"fountain": (10, 13), "elephant": (11, 15), "carousel": (15, 27), "yellow crane": (8, 48), "grey crane": (8, 48),
+FLOODLIT = {"fountain": (10, 13), "elephant": (11, 15), "carousel": (17, 27), "royal column": (9, 32), "yellow crane": (8, 48), "grey crane": (8, 48),
             "biscuit tower": (10, 44), "memorial": (9, 7), "cable bridge": (9, 62)}
 DARK = {"nothing", "stadium", "tower block"}
 

@@ -196,7 +196,7 @@ The twenty landmarks, in `pipeline/landmarks.py` (surveyed buildings given a bet
 | Pont Éric-Tabarly | Published: 57 m mast, two unequal spans. Lanes from IGN |
 | Stade de la Beaujoire | Roof heights from the air every 30 degrees |
 
-Not modelled: the underground part of the memorial, the inside of the Lieu Unique and of the Nefs.
+Not modelled: the underground part of the memorial, the inside of the Lieu Unique.
 
 **Phase 3** (26 December 2026). A tour of fifteen places: a golden beacon, a card on arrival with the time and the best time, sounds, a start screen, progress kept in the browser. The Passage Pommeraye is reached on foot only, which a test walks from both streets.
 
@@ -215,7 +215,7 @@ Not modelled: the underground part of the memorial, the inside of the Lieu Uniqu
 
 Published on GitHub Pages the same day: https://tidymaze.github.io/playable-city/ (233 MB, for a limit of 1 GB).
 
-Known gaps: some squares have patches of bare concrete (Place du Bouffay); large esplanades stay dark at night; the works are evocations, not copies.
+Known gaps: large esplanades stay dark at night; the works are evocations, not copies.
 
 **Phones and tablets** (26 December 2026), on the owner's request.
 
@@ -224,6 +224,24 @@ Known gaps: some squares have patches of bare concrete (Place du Bouffay); large
 - The light of the sky is now stored in half floats: many phone chips cannot smooth full ones, and the city would have been almost black there.
 - Checked in Chrome imitating a phone without that ability, without mouse lock and without full screen (`npm run check:phone`). **Not tried on a real phone yet**, so its frame rate is unknown: a view holds about 1 million triangles.
 
+**Better landmarks, second pass** (26 December 2026), on the owner's request, the best known first. Twenty-four landmarks now.
+
+| Landmark | What changed | From |
+|---|---|---|
+| Château des ducs | Its own module, `castle.py`: bridge over the moat, gate between two white-topped towers, lodgings with stone dormers, staircase tower, horseshoe stairs, old keep, boxed trees on gravel. One can walk in by the gate and out by the north and south ways | IGN footprints and height survey, photos |
+| Nefs (new) | `halls.py`: three naves of concrete and steel under glass, open to the street, 176 m long | Height survey, photos |
+| Carousel | White lattice, crown, lantern, stair towers | Photos |
+| Sainte-Croix (new) | Baroque front in three stages, belfry with trumpeting angels, 52 m | Height survey, photos |
+| Palais de la Bourse (new) | Both colonnades, with their statues | IGN footprint, photos |
+| Louis XVI column (new) | 28 m high | Published height, IGN position |
+
+- Panes of the Nefs are drawn from above only: from below, the sky shows between the bars without any transparency.
+- Roofs, dormers, corbels and trusses are seen but not solid (`@ornament`). Without that, the castle froze the game for 51 to 68 ms on arrival; now about 40.
+- `[landmarks.ground]` in the city file paves squares that the survey leaves blank: Bouffay, Commerce, Maréchal-Foch.
+- Walked by a scripted player: street to courtyard, both small ways out, up the horseshoe stairs.
+
+Not faithful: the windows of the castle are those of the city's palaces, not the real ones; the wings are straightened; nothing can be visited inside.
+
 ## Sources
 
 - [BD TOPO](https://www.data.gouv.fr/datasets/bd-topo-r) and [LiDAR HD terrain model](https://www.data.gouv.fr/datasets/mnt-lidar-hd), IGN
@@ -231,4 +249,4 @@ Known gaps: some squares have patches of bare concrete (Place du Bouffay); large
 - [WebGL / WebGPU comparison](https://discourse.threejs.org/t/webgpurenderer-2x-slower-cpu-and-5-10x-slower-first-frame-than-webglrenderer-on-many-mesh-scenes-r183-same-on-both-backends/91904), Three.js forum
 - [Three.js examples](https://threejs.org/examples/), including `physics_rapier_vehicle_controller` and `physics_rapier_character_controller`
 - [Hosting limits](https://developers.cloudflare.com/workers/platform/limits/), Cloudflare
-- Landmark sizes: [elephant](https://francetravelplanner.com/go/loire/nantes/see/grand_elephant.html), [carousel](https://blooloop.com/technology/in-depth/les-machines-de-lile-la-machine/), [yellow crane](https://www.lebonbon.fr/nantes/news/grue-jaune-nantes-restauree-avant-monument-historique/), [Pont Éric-Tabarly](https://structurae.net/fr/ouvrages/pont-eric-tabarly), [courthouse](https://pop.culture.gouv.fr/notice/merimee/ACR0002071), [rings](https://www.levoyageanantes.fr/en/artworks/les-anneaux/), [Passage Pommeraye](https://en.wikipedia.org/wiki/Passage_Pommeraye)
+- Landmark sizes: [elephant](https://francetravelplanner.com/go/loire/nantes/see/grand_elephant.html), [carousel](https://blooloop.com/technology/in-depth/les-machines-de-lile-la-machine/), [yellow crane](https://www.lebonbon.fr/nantes/news/grue-jaune-nantes-restauree-avant-monument-historique/), [Pont Éric-Tabarly](https://structurae.net/fr/ouvrages/pont-eric-tabarly), [courthouse](https://pop.culture.gouv.fr/notice/merimee/ACR0002071), [rings](https://www.levoyageanantes.fr/en/artworks/les-anneaux/), [Passage Pommeraye](https://en.wikipedia.org/wiki/Passage_Pommeraye), [Louis XVI column](https://www.pss-archi.eu/immeubles/FR-44109-1286.html), [Palais de la Bourse](https://www.techno-science.net/fr/definitions/palais-de-la-bourse-nantes)

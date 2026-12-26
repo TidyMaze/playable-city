@@ -7,8 +7,8 @@ import numpy as np
 import shapely
 
 from buildings import PALACE
-from mesh import ASHLAR, CONCRETE, PLASTER, SLABS, SLATE, Mesh, Surface, polygons, surface, triangulate
-from shapes import Frame, beam, block, lathe
+from mesh import ASHLAR, CONCRETE, PLASTER, SLABS, SLATE, Mesh, Surface, ornament, polygons, surface, triangulate
+from shapes import Frame, arch, beam, block, lathe, prism
 
 WHITE, TAN, BUFF = surface(ASHLAR, 0xE4DED0), surface(ASHLAR, 0x9C8B70), surface(ASHLAR, 0xC2B08E)
 SLATES, HOLE, BRICK = surface(SLATE, 0x4A505B), surface(PLASTER, 0x2A2522), surface(PLASTER, 0x8F6F5E)
@@ -73,7 +73,11 @@ def ramparts(mesh: Mesh):
 def rampart(mesh: Mesh, area: shapely.Polygon, crest: float):
     """A stone wall, the top standing out on a row of corbels."""
     block(mesh, corners(area), MOAT, crest - 1, TAN, lid=WALK)
-    wall = corners(area.buffer(0.5, join_style="mitre"))
+    crown(mesh, corners(area.buffer(0.5, join_style="mitre")), crest)
+
+
+@ornament
+def crown(mesh: Mesh, wall: np.ndarray, crest: float):
     for a, b in zip(wall, np.roll(wall, -1, axis=0)):
         length = np.linalg.norm(b - a)
         if length < 0.3:
@@ -100,6 +104,11 @@ def round_tower(mesh: Mesh, centre: np.ndarray, radius: float, base: float, cres
         lathe(mesh, centre, [(radius, belt), (radius + 0.75, belt), (radius + 0.75, crest - 1.4), (radius + 0.95, crest - 1.3), (radius + 0.95, crest - 0.9), (radius + 0.75, crest - 0.8),
                              (radius + 0.75, crest), (radius - 0.2, crest), (radius - 0.2, crest - 1.1), (0, crest - 1.1)], upper, 40)
         lathe(mesh, centre, [(radius - 0.2, crest - 1.08), (0, crest - 1.08)], WALK, 40)
+    corbels(mesh, centre, radius, base, belt, crest)
+
+
+@ornament
+def corbels(mesh: Mesh, centre: np.ndarray, radius: float, base: float, belt: float, crest: float):
     around = lambda turn: np.array([np.cos(turn), np.sin(turn)])
     count = round(2 * np.pi * radius / 1.15)
     for i in range(count):
@@ -113,6 +122,7 @@ def round_tower(mesh: Mesh, centre: np.ndarray, radius: float, base: float, cres
             window(mesh, centre + way * (radius + out), way, low, wide, tall)
 
 
+@ornament
 def window(mesh: Mesh, spot: np.ndarray, out: np.ndarray, low: float, wide: float, tall: float, cross=False):
     side = np.array([-out[1], out[0]])
     mesh.box(spot, side, wide + 0.35, 0.16, low - 0.2, low + tall + 0.25, WHITE)
@@ -122,24 +132,7 @@ def window(mesh: Mesh, spot: np.ndarray, out: np.ndarray, low: float, wide: floa
         mesh.box(spot + out * 0.04, side, wide, 0.2, low + tall * 0.6, low + tall * 0.6 + 0.13, WHITE)
 
 
-def prism(mesh: Mesh, frame: Frame, shape: shapely.Polygon, v0: float, v1: float, cover: Surface):
-    """A shape drawn on an upright plane, as (u, altitude), given a thickness from v0 to v1. Holes go right through."""
-    face = triangulate(shape)
-    place = lambda flat, v: frame.space(np.column_stack([flat[:, 0], np.full(len(flat), v), flat[:, 1]]))
-    mesh.add(place(face.reshape(-1, 2), v0).reshape(-1, 3, 3), cover)
-    mesh.add(place(face[:, ::-1].reshape(-1, 2), v1).reshape(-1, 3, 3), cover)
-    shape = shapely.geometry.polygon.orient(shape)
-    for ring in (shape.exterior, *shape.interiors):
-        points = shapely.get_coordinates(ring)
-        a, b = points[:-1], points[1:]
-        mesh.quads(place(b, v0), place(a, v0), place(a, v1), place(b, v1), cover)
-
-
-def arch(middle: float, half: float, foot: float, spring: float, rise: float) -> shapely.Polygon:
-    turn = np.linspace(0, np.pi, 13)
-    return shapely.Polygon([(middle - half, foot), (middle + half, foot), *zip(middle + half * np.cos(turn), spring + rise * np.sin(turn))])
-
-
+@ornament
 def roofed(mesh: Mesh, frame: Frame, u0: float, u1: float, profile: list, gable: Surface = WHITE):
     """A slate roof along u. `profile` crosses it from one gutter to the other, as (v, altitude)."""
     now, then = (frame.space([(u, v, z) for v, z in profile]) for u in (u0, u1))
@@ -151,6 +144,7 @@ def roofed(mesh: Mesh, frame: Frame, u0: float, u1: float, profile: list, gable:
             beam(mesh, *frame.space([(u, v, z + 0.1), (u, v2, z2 + 0.1)]), 0.45, gable)
 
 
+@ornament
 def hipped(mesh: Mesh, frame: Frame, u0: float, u1: float, v0: float, v1: float, gutter: float, ridge: float):
     half = (v1 - v0) / 2
     a, b, c, d = frame.space([(u, v, gutter) for u, v in ((u0, v0), (u1, v0), (u1, v1), (u0, v1))])
@@ -160,6 +154,7 @@ def hipped(mesh: Mesh, frame: Frame, u0: float, u1: float, v0: float, v1: float,
     mesh.add(np.array([[b, c, f], [d, a, e]]), SLATES)
 
 
+@ornament
 def chimney(mesh: Mesh, frame: Frame, u: float, v: float, low: float, high: float, wide=2.0, cover: Surface = BRICK):
     spot = frame([(u, v)])[0]
     mesh.box(spot, frame.v, wide, 0.9, low, high, cover)
@@ -167,6 +162,7 @@ def chimney(mesh: Mesh, frame: Frame, u: float, v: float, low: float, high: floa
     mesh.box(spot, frame.v, wide * 0.7, 0.4, high, high + 0.5, BRICK)
 
 
+@ornament
 def dormer(mesh: Mesh, spot: np.ndarray, out: np.ndarray, gutter: float, wide=2.3, tall=3.4):
     """A stone window standing on the wall in front of a steep roof, under a gable between two pinnacles."""
     along = np.array([-out[1], out[0]])
@@ -244,6 +240,17 @@ def palace(mesh: Mesh):
     block(mesh, tower.rectangle(-3.9, 3.9, -3.9, 3.9), foot, 34, WHITE)
     for z, wider in ((22.4, 0.25), (27.4, 0.25), (32.6, 0.45), (33.4, 0.8)):
         block(mesh, tower.rectangle(-3.9 - wider, 3.9 + wider, -3.9 - wider, 3.9 + wider), z, z + 0.7, WHITE, under=True)
+    galleries(mesh, tower)
+    hipped(mesh, tower, -3.9, 3.9, -3.9, 3.9, 34, 38.5)
+    for u, high in ((3.1, 45), (-3.1, 43)):
+        spot = tower([(u, -3.1)])[0]
+        lathe(mesh, spot, [(1.35, 33.6), (1.35, 36.6), (1.6, 36.8)], WHITE, 8)
+        lathe(mesh, spot, [(1.65, 36.8), (0.75, 40), (0.04, high)], SLATES, 8)
+    horseshoe(mesh, Frame(wing([(6.4, 3.4)])[0], -wing.v))
+
+
+@ornament
+def galleries(mesh: Mesh, tower: Frame):
     for out in (tower.u, -tower.v):
         side = np.array([-out[1], out[0]])
         for z in (23.4, 28.4):
@@ -257,12 +264,6 @@ def palace(mesh: Mesh):
             window(mesh, tower.origin + out * 3.9, out, z, 1.3, 2.0, cross=True)
         for shift in np.arange(-4.2, 4.3, 1.2):  # battlements
             mesh.box(tower.origin + out * 4.5 + side * shift, side, 0.7, 0.35, 34, 35, WHITE)
-    hipped(mesh, tower, -3.9, 3.9, -3.9, 3.9, 34, 38.5)
-    for u, high in ((3.1, 45), (-3.1, 43)):
-        spot = tower([(u, -3.1)])[0]
-        lathe(mesh, spot, [(1.35, 33.6), (1.35, 36.6), (1.6, 36.8)], WHITE, 8)
-        lathe(mesh, spot, [(1.65, 36.8), (0.75, 40), (0.04, high)], SLATES, 8)
-    horseshoe(mesh, Frame(wing([(6.4, 3.4)])[0], -wing.v))
 
 
 def horseshoe(mesh: Mesh, porch: Frame):

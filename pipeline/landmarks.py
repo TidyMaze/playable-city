@@ -11,9 +11,10 @@ from castle import castle
 from ground import Terrain
 from halls import halls
 from mesh import ASHLAR, CONCRETE, GRASS, PLASTER, ROOFING, RUBBLE, SLATE, Mesh, Surface, polygons, surface, triangulate
-from shapes import Frame, beam, block, lathe, lift, pitched, portico, statue, tube
+from shapes import Frame, arch, beam, block, lathe, lift, pitched, portico, prism, statue, tube
 
 STONE, SLATES, PALE = TUFFEAU[2], surface(SLATE, 0x4A505B), surface(ASHLAR, 0xDDD6C6)
+HOLE = surface(PLASTER, 0x2A2522)
 DOOR, RED_DOOR = surface(PLASTER, 0x3B2A20), surface(PLASTER, 0x7C2C27)
 
 
@@ -243,6 +244,94 @@ def domed_church(mesh: Mesh, terrain: Terrain, building: Building, block_: Block
     portico(mesh, frame, 8, 3.6, float(terrain.height(frame([(5, 0)]))[0]) + 0.6, 10.5, 4, STONE, roof=zinc, rise=3.4)
 
 
+def belfry_church(mesh: Mesh, terrain: Terrain, building: Building, block_: Block):
+    """Sainte-Croix: a baroque front in three stages under the town's old belfry, where lead angels blow their trumpets."""
+    front = Frame((355510.4, 6689387.8), (0, -1))  # u along the front, v into the church
+    centre, ground = np.array([355515.0, 6689387.8]), building.floor
+    lead, gold, dial = surface(CONCRETE, 0x59626A), surface(PLASTER, 0xB59A55), surface(PLASTER, 0xEDE9DC)
+    nave = shapely.intersection(building.footprint, shapely.box(355512, 6689370, 355546, 6689410))
+    behind = shapely.intersection(building.footprint, shapely.box(355546, 6689370, 355560, 6689410))
+    for part, top in ((nave, 21.4), (behind, 16)):
+        for piece in polygons(part):
+            ring = shapely.get_coordinates(shapely.geometry.polygon.orient(piece.simplify(0.5)).exterior)[:-1]
+            block(mesh, ring, building.base, top, STONE, CHURCH, 5.6, 1, lid=surface(CONCRETE, 0x7E8487))
+    pitched(mesh, Frame((355512, 6689388.3), (1, 0)), 0, 34.2, 11.6, 21.3, 31.2, SLATES, STONE)
+
+    band = lambda half, low, high, out: block(mesh, front.rectangle(-half, half, -out, 2.6), low, high, STONE, under=True)
+    pilasters = lambda places, low, high, wide=0.9: [mesh.box(front([(u, -0.1)])[0], front.u, wide, 0.7, low, high, STONE) for u in places]
+    door, window_ = arch(0, 1.6, ground - 1, ground + 4.2, 1.6), arch(0, 1.5, 19.2, 23, 1.5)
+    prism(mesh, front, shapely.box(-9.8, building.base, 9.8, 17).difference(door), 0, 2.6, STONE)
+    prism(mesh, front, door, 0.7, 0.8, DOOR)
+    prism(mesh, front, shapely.Polygon([(-2.8, 16.1), (2.8, 16.1), (0, 17.7)]), -0.7, 0, STONE)  # over the door
+    pilasters((-9.2, -6.8, -4.4, 4.4, 6.8, 9.2), building.base, 17)
+    pilasters((-2.4, 2.4), building.base, 16.1, 0.6)
+    band(10.2, 17, 18.2, 0.8)
+    prism(mesh, front, shapely.box(-9.4, 18.2, 9.4, 25).difference(window_), 0, 2.6, STONE)
+    prism(mesh, front, window_, 0.6, 0.7, HOLE)
+    pilasters((-8.8, -7.2, -3.4, 3.4, 7.2, 8.8), 18.2, 25)
+    band(9.8, 25, 26, 0.8)
+    turn = np.linspace(0, np.pi, 17)
+    prism(mesh, front, shapely.Polygon([(-7, 26), (7, 26), *zip(7 * np.cos(turn), 26 + 3.4 * np.sin(turn))]), -0.6, 1.2, STONE)
+    prism(mesh, front, shapely.Polygon(np.column_stack([0.9 * np.cos(2 * turn), 27.6 + 0.65 * np.sin(2 * turn)])), -0.7, -0.6, HOLE)
+    for side in (-1, 1):  # scrolls between the wide stage and the narrow one
+        bend = np.linspace(0, 1, 9)
+        prism(mesh, front, shapely.Polygon([(side * 5, 26), (side * 9.4, 26), *zip(side * (9.4 - 4 * bend), 26 + 6 * bend ** 2.2)]).buffer(0), 0.2, 2.2, STONE)
+        for u, low in ((9.1, 26), (5.1, 36.3)):
+            lathe(mesh, front([(side * u, 0.9)])[0], [(0.6, low), (0.6, low + 0.7), (0.3, low + 0.9), (0.75, low + 1.6), (0.6, low + 2.2), (0.1, low + 2.7)], STONE, 12)
+        for u, low, size in ((5.4, 20.2, 1.5), (3.9, 30.4, 1.3)):  # saints in niches
+            prism(mesh, front, arch(side * u, 0.75, low - 0.3, low + 2.4, 0.75), -0.03, 0, HOLE)
+            statue(mesh, front([(side * u, -0.25)])[0], low, size, PALE, ahead=(-1.0, 0))
+    prism(mesh, front, shapely.box(-5.6, 26, 5.6, 35.4), 0.1, 2.6, STONE)
+    pilasters((-5.2, -2.4, 2.4, 5.2), 29, 35.4, 0.7)
+    prism(mesh, front, arch(0, 1.5, 29.6, 33, 1.5), 0, 0.1, HOLE)
+    for z in np.arange(30, 34, 0.5):
+        mesh.box(front([(0, 0)])[0], front.u, 2.7, 0.3, z, z + 0.14, PALE)
+    band(6, 35.4, 36.3, 0.7)
+
+    square = Frame(centre, (-1, 0))
+    block(mesh, square.rectangle(-3.4, 3.4, -3.4, 3.4), 21, 41.4, STONE)
+    block(mesh, square.rectangle(-3.9, 3.9, -3.9, 3.9), 41.4, 42.1, STONE, under=True)
+    for out in (square.u, square.v, -square.u, -square.v):  # a clock on every side
+        face = Frame(centre + out * 3.4, (-out[1], out[0]))
+        circle = lambda radius: shapely.Point(0, 39).buffer(radius)
+        for radius, depth, cover in ((1.95, 0.25, STONE), (1.6, 0.3, dial)):
+            prism(mesh, face, circle(radius), -0.05, depth, cover)
+            prism(mesh, Frame(face.origin, -face.u), circle(radius), -depth, 0.05, cover)
+        for angle, long in ((0.9, 1.0), (2.6, 1.35)):
+            tip = centre + out * 3.74 + face.u * long * np.cos(angle)
+            beam(mesh, [*(centre + out * 3.74), 39], [*tip, 39 + long * np.sin(angle)], 0.14, HOLE)
+    lathe(mesh, centre, [(3.2, 42.1), (3.0, 43.4), (3.5, 43.9), (3.5, 44.3), (1.3, 44.3), (1.2, 47.8), (3.2, 48), (3.2, 48.5), (2.7, 48.7), (2.4, 49.7), (1.5, 50.6), (0.7, 51), (0.6, 51.8), (0.1, 52.4), (0.05, 54.4), (0, 54.4)], lead, 24)
+    beam(mesh, [*(centre - [0, 0.5]), 53.6], [*(centre + [0, 0.5]), 53.6], 0.1, gold)
+    for i in range(8):
+        way = np.array([np.cos(i * np.pi / 4), np.sin(i * np.pi / 4)])
+        statue(mesh, centre + way * 2.75, 44.3, 1.45, lead, 10, way, raised=True)
+        beam(mesh, [*(centre + way * 2.9), 46.7], [*(centre + way * 4.4), 47.2], 0.12, gold)
+        lathe(mesh, centre + way * 3.1, [(0.3, 48.4), (0.35, 48.9), (0.05, 49.8)], gold, 8)
+
+
+def exchange(mesh: Mesh, terrain: Terrain, building: Building, block_: Block):
+    """Palais de la Bourse: four Doric columns towards Place du Commerce, ten Ionic ones at the back, statues above both."""
+    at = lambda x, y: np.array([355000.0 + x, 6689000.0 + y])
+    body = shapely.geometry.polygon.orient(shapely.Polygon([at(144.1, 118.9), at(167.8, 99.7), at(200.1, 139.6), at(176.2, 158.8)]))
+    base = float(terrain.height(at(191, 153)[None])[0]) + 0.5
+    add_hip(mesh, replace(building, footprint=body, gutter=base + 14.6, rise=5, style=PALACE, old=True, wall=PALE, roof=SLATES, storeys=2, fronts=True), block_)
+    ring = shapely.get_coordinates(body.exterior)
+    for a, b in zip(ring[:-1], ring[1:]):
+        along = (b - a) / np.linalg.norm(b - a)
+        for low, high, deep in ((6.9, 7.5, 0.5), (13.7, 14.8, 0.9)):
+            mesh.box((a + b) / 2, along, np.linalg.norm(b - a) + deep, deep, base + low, base + high, PALE)
+    square, back = Frame(at(188.2, 149.2), (0.627, 0.779)), Frame(at(156, 109.3), (-0.63, -0.777))
+    portico(mesh, square, 5.4, 3.4, base, 6.3, 4, PALE)
+    for v in np.linspace(-5.1, 5.1, 12):
+        mesh.box(square([(3.2, v)])[0], square.v, 0.25, 0.25, base + 7.6, base + 8.5, PALE)
+    beam(mesh, *square.space([(3.2, -5.2, base + 8.6), (3.2, 5.2, base + 8.6)]), 0.3, PALE)
+    for v in np.linspace(-4.6, 4.6, 4):  # four sailors
+        statue(mesh, square([(0.7, v)])[0], base + 14.8, 1.25, STONE, ahead=square.u)
+    portico(mesh, back, 14.6, 2.6, base, 11, 10, PALE)
+    for v in np.linspace(-13.6, 13.6, 10):
+        statue(mesh, back([(1.7, v)])[0], base + 13.3, 1.25, STONE, ahead=back.u)
+
+
 def stadium(mesh: Mesh, terrain: Terrain, building: Building, block_: Block):
     """La Beaujoire: a wavy concrete ring, high along both sides of the pitch and low behind the goals. Its corners are open."""
     shape = shapely.union_all([b.footprint for b in block_.buildings if b.name in STADIUM]).buffer(1.5).buffer(-1.5)
@@ -310,6 +399,6 @@ def nothing(mesh: Mesh, terrain: Terrain, building: Building, block_: Block):
 
 
 SHAPES: dict[str, Callable] = {
-    "cathedral": cathedral, "tower block": tower_block, "castle": castle, "halls": halls, "theatre": theatre, "courthouse": courthouse, "museum": museum,
+    "cathedral": cathedral, "tower block": tower_block, "castle": castle, "halls": halls, "belfry church": belfry_church, "exchange": exchange, "theatre": theatre, "courthouse": courthouse, "museum": museum,
     "basilica": basilica, "domed church": domed_church, "stadium": stadium, "nothing": nothing, "covered": nothing,
 }

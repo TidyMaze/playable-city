@@ -63,6 +63,22 @@ def fountain(mesh: Mesh, terrain: Terrain, place: np.ndarray, near: Block):
         statue(mesh, spot.origin, ground + 2.75, 0.62, BRONZE, 10, out)
 
 
+def royal_column(mesh: Mesh, terrain: Terrain, place: np.ndarray, near: Block):
+    """Louis XVI, alone in the middle of Place Marechal-Foch on a column 28 m high."""
+    frame, centre = facing(place), place[:2]
+    ground = float(terrain.height(centre[None])[0]) + CURB
+    pale = surface(ASHLAR, 0xDDD8CB)
+    for half, low, high in ((4.6, -0.6, 0.2), (4.1, 0.2, 0.45), (3.6, 0.45, 0.7), (2.1, 0.7, 1.7), (1.8, 1.7, 5.4), (2.15, 5.4, 6.0), (1.7, 6.0, 6.5)):
+        block(mesh, frame.rectangle(-half, half, -half, half), ground + low, ground + high, pale, under=True)
+    lathe(mesh, centre, [(1.55, ground + 6.5), (1.55, ground + 6.9), (1.25, ground + 7.2), (1.22, ground + 13), (1.08, ground + 21.6), (1.2, ground + 21.8), (1.5, ground + 22.5), (1.5, ground + 22.7)], pale, 32)
+    for i in range(16):  # fluting
+        way = np.array([np.cos(i * np.pi / 8), np.sin(i * np.pi / 8)])
+        tube(mesh, [[*(centre + way * 1.22), ground + 7.4], [*(centre + way * 1.07), ground + 21.4]], [0.09, 0.08], pale, 6)
+    block(mesh, frame.rectangle(-1.65, 1.65, -1.65, 1.65), ground + 22.7, ground + 23.2, pale, under=True)
+    lathe(mesh, centre, [(1.0, ground + 23.2), (1.0, ground + 24.2), (1.1, ground + 24.3), (0, ground + 24.3)], pale, 20)
+    statue(mesh, centre, ground + 24.3, 1.9, pale, 14, frame.u)
+
+
 def elephant(mesh: Mesh, terrain: Terrain, place: np.ndarray, near: Block):
     """The Grand Elephant: 12 m high, 21 m long, wood and leather, with a terrace on its back."""
     frame = facing(place)
@@ -110,24 +126,49 @@ def elephant(mesh: Mesh, terrain: Terrain, place: np.ndarray, near: Block):
 
 
 def carousel(mesh: Mesh, terrain: Terrain, place: np.ndarray, near: Block):
-    """Carrousel des Mondes marins: three decks of sea creatures under a red canvas, 22 m across."""
+    """Carrousel des Mondes marins: three decks of sea creatures in a ring of white lattice, under a red canvas and a crown of fishermen."""
     ground = float(terrain.height(place[None, :2])[0]) + CURB
     centre = place[:2]
     ring = lambda radius, turn: centre + radius * np.array([np.cos(turn), np.sin(turn)])
-    deck = surface(CONCRETE, 0xA39A8C)
-    lathe(mesh, centre, [(11.6, ground - 0.6), (11.6, ground + 0.35), (0, ground + 0.35)], deck, 32)
-    lathe(mesh, centre, [(1.9, ground), (1.9, ground + 19)], WOOD, 12)
+    hoop = lambda radius, z, size, cover: tube(mesh, [[*ring(radius, t), ground + z] for t in np.linspace(0, 2 * np.pi, 33)], size, cover, 6)
+    turned = lambda profile, cover, sides=32: lathe(mesh, centre, [(r, ground + h) for r, h in profile], cover, sides)
+    navy, teal, ivory = paint(0x2C3E50), paint(0x3E7F86), paint(0xD9D2C0)
+    turned([(12.6, -0.6), (12.6, 0.35), (0, 0.35)], surface(CONCRETE, 0xA39A8C))
+    turned([(1.9, 0), (1.9, 19)], WOOD, 12)
+    turned([(11.4, 5.3), (13.4, 4.7), (13.4, 5.0), (11.4, 5.7)], navy)  # an awning around the abysses
     for z in (6.6, 12.8):
-        lathe(mesh, centre, [(3.2, ground + z), (11.2, ground + z), (11.2, ground + z + 0.45), (3.2, ground + z + 0.45)], STONE, 32)
-        for height in (0.95, 1.5):
-            tube(mesh, [[*ring(11.0, t), ground + z + height] for t in np.linspace(0, 2 * np.pi, 33)], 0.05, GOLD, 4)
-    for i in range(16):
-        spot = ring(10.7, i * np.pi / 8)
-        lathe(mesh, spot, [(0.32, ground + 0.3), (0.2, ground + 1.2), (0.2, ground + 17.6), (0.34, ground + 18.2)], STONE, 8)
+        turned([(3.2, z), (11.3, z), (11.5, z + 0.1), (11.5, z + 0.5), (3.2, z + 0.5)], ivory)
+        for height in (1.0, 1.55):
+            hoop(11.2, z + height, 0.05, GOLD)
+    for z in (6.9, 11.9):
+        hoop(11.35, z, 0.16, ivory)
+    for i in range(32):  # the white lattice of the middle deck
+        a, b = ring(11.35, i * np.pi / 16), ring(11.35, (i + 1) * np.pi / 16)
+        for low, high in ((6.9, 11.9), (11.9, 6.9)):
+            beam(mesh, [*a, ground + low], [*b, ground + high], 0.15, ivory)
         if i % 2 == 0:
-            statue(mesh, ring(11.3, i * np.pi / 8), ground + 18.3, 0.9, GOLD)
-    lathe(mesh, centre, [(10.6, ground + 18.1), (12.0, ground + 17.9), (12.0, ground + 18.5), (6.2, ground + 21.4), (1.0, ground + 23.2), (0.9, ground + 24), (0, ground + 25.2)], RED, 32)
-    lathe(mesh, centre, [(0, ground + 18.4), (11.8, ground + 17.9)], paint(0x8E3B2C), 32)
+            spot = ring(11.0, i * np.pi / 16)
+            lathe(mesh, spot, [(0.32, ground + 0.3), (0.2, ground + 1.2), (0.2, ground + 17.6), (0.36, ground + 18.2)], ivory, 8)
+            out = (spot - centre) / 11.0
+            mesh.box(spot + out * 0.1, np.array([-out[1], out[0]]), 0.9, 0.3, ground + 13.2, ground + 16.6, RED if i % 4 else teal)
+            lathe(mesh, ring(12.6, i * np.pi / 16), [(0, ground + 17.7), (0.4, ground + 18.1), (0.4, ground + 18.6), (0, ground + 19)], glowing(0xE9C77A), 8)
+        if i % 4 == 0:
+            statue(mesh, ring(12.0, i * np.pi / 16), ground + 19.3, 1.25, GOLD, ahead=ring(1, i * np.pi / 16) - centre, raised=i % 8 == 0)
+        # scallops all along the crown
+        lathe(mesh, ring(12.7, (i + 0.5) * np.pi / 16), [(0, ground + 17.4), (0.5, ground + 17.8), (0.62, ground + 18.4), (0.35, ground + 19.1), (0, ground + 19.6)], (ivory, GOLD)[i % 2], 10)
+    turned([(10.8, 18.1), (12.3, 17.9), (12.7, 18.2), (12.7, 19.0), (12.2, 19.3), (11.0, 19.3), (6.2, 21.4), (2.6, 22.6), (2.6, 23)], RED)
+    turned([(0, 18.4), (12.2, 17.9)], paint(0x8E3B2C))
+    turned([(2.6, 23), (2.9, 23.2), (2.9, 23.5), (1.4, 23.5), (1.4, 25.8), (2.6, 26), (2.6, 26.3), (1.9, 27), (0.7, 27.6), (0.15, 28), (0.08, 30), (0, 30)], navy, 20)
+    for i in range(8):
+        lathe(mesh, ring(2.3, i * np.pi / 4), [(0.16, ground + 23.5), (0.12, ground + 26)], GOLD, 8)
+    for turn in (2.2, 2.2 + np.pi):  # both stair towers
+        spot, out = ring(15.2, turn), ring(1, turn) - centre
+        mesh.box(spot, out, 3.6, 4.2, ground - 0.5, ground + 12.6, paint(0x8A6246))
+        mesh.box(spot, out, 4.0, 4.6, ground + 12.6, ground + 13.0, navy)
+        for z in (1.2, 7.2):
+            mesh.box(spot + out * 1.75, np.array([-out[1], out[0]]), 2.8, 0.3, ground + z, ground + z + 4.2, RED)
+        for z in (6.65, 12.85):
+            mesh.box(ring(12.4, turn), out, 2.6, 2.2, ground + z, ground + z + 0.2, WOOD)
     colours = [paint(c) for c in (0x3E7F86, 0xB7703A, 0x7C4E7A, 0x4E7A4A, 0xA8433A, 0xC0A050)]
     for level, z in enumerate((0.35, 7.05, 13.25)):
         for i in range(10):
@@ -316,10 +357,10 @@ def biscuit_tower(mesh: Mesh, terrain: Terrain, place: np.ndarray, near: Block):
 
 
 MONUMENTS: dict[str, Callable] = {
-    "fountain": fountain, "elephant": elephant, "carousel": carousel, "yellow crane": crane(0xD9A92E, 38, 21), "grey crane": crane(0x8E979C, 49, 20), "ring": ring,
+    "fountain": fountain, "royal column": royal_column, "elephant": elephant, "carousel": carousel, "yellow crane": crane(0xD9A92E, 38, 21), "grey crane": crane(0x8E979C, 49, 20), "ring": ring,
     "destroyer": destroyer, "cable bridge": cable_bridge, "memorial": memorial, "biscuit tower": biscuit_tower, "passage": passage.add_passage,
 }
-CLEARINGS = {"elephant": 13, "carousel": 14, "yellow crane": 7, "grey crane": 7, "biscuit tower": 7}  # metres without trees around
+CLEARINGS = {"elephant": 13, "carousel": 19, "royal column": 7, "yellow crane": 7, "grey crane": 7, "biscuit tower": 7}  # metres without trees around
 
 
 def spots(special: dict, kind: str) -> list[np.ndarray]:

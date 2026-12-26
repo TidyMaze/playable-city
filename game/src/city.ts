@@ -42,7 +42,7 @@ interface Tile {
   lamps?: Lamps;
   posts: Lamp[];
   streets: Street[];
-  /** How many of the mesh's indices are solid. The rest is water. */
+  /** How many of the mesh's indices are solid. Then come ornaments out of reach, then water. */
   solid: number;
 }
 
@@ -165,8 +165,9 @@ export class City {
       mesh.position.set(column * this.index.tile, 0, -row * this.index.tile);
       tile.solid = scene.userData.solid;
       const { geometry } = mesh;
-      geometry.addGroup(0, tile.solid, 0);
-      if (tile.solid < geometry.index!.count) geometry.addGroup(tile.solid, Infinity, 1);
+      const { dry } = scene.userData;
+      geometry.addGroup(0, dry, 0);
+      if (dry < geometry.index!.count) geometry.addGroup(dry, Infinity, 1);
       mesh.material = [this.look.city, this.look.water];
       mesh.castShadow = true;
       mesh.receiveShadow = true;

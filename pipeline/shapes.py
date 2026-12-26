@@ -3,7 +3,7 @@
 import numpy as np
 import shapely
 
-from mesh import Facade, Mesh, NO_FACADE, Surface, triangulate
+from mesh import Facade, Mesh, NO_FACADE, Surface, ornament, triangulate
 
 
 class Frame:
@@ -46,6 +46,24 @@ def block(mesh: Mesh, ring: np.ndarray, base: float, top: float, cover: Surface,
     mesh.add(np.concatenate([roof, np.full((*roof.shape[:-1], 1), top)], -1), lid or cover)
     if under:
         mesh.add(np.concatenate([roof[:, ::-1], np.full((*roof.shape[:-1], 1), base)], -1), cover)
+
+
+def prism(mesh: Mesh, frame: Frame, shape: shapely.Polygon, v0: float, v1: float, cover: Surface):
+    """A shape drawn on an upright plane, as (u, altitude), given a thickness from v0 to v1. Holes go right through."""
+    face = triangulate(shape)
+    place = lambda flat, v: frame.space(np.column_stack([flat[:, 0], np.full(len(flat), v), flat[:, 1]]))
+    mesh.add(place(face.reshape(-1, 2), v0).reshape(-1, 3, 3), cover)
+    mesh.add(place(face[:, ::-1].reshape(-1, 2), v1).reshape(-1, 3, 3), cover)
+    shape = shapely.geometry.polygon.orient(shape)
+    for ring in (shape.exterior, *shape.interiors):
+        points = shapely.get_coordinates(ring)
+        a, b = points[:-1], points[1:]
+        mesh.quads(place(b, v0), place(a, v0), place(a, v1), place(b, v1), cover)
+
+
+def arch(middle: float, half: float, foot: float, spring: float, rise: float) -> shapely.Polygon:
+    turn = np.linspace(0, np.pi, 13)
+    return shapely.Polygon([(middle - half, foot), (middle + half, foot), *zip(middle + half * np.cos(turn), spring + rise * np.sin(turn))])
 
 
 def pitched(mesh: Mesh, frame: Frame, u0, u1, half, eaves, ridge, cover: Surface, gable: Surface):
@@ -137,6 +155,7 @@ LETTERS = {
 }
 
 
+@ornament
 def lettering(mesh: Mesh, text: str, a: np.ndarray, b: np.ndarray, height: float, cover: Surface):
     """Capitals filling the line from a to b, on a wall seen with a to its left."""
     pitch = np.linalg.norm(b - a) / len(text)
@@ -159,6 +178,7 @@ def steps(mesh: Mesh, frame: Frame, u0: float, u1: float, half: float, low: floa
 FIGURE = [(0.36, 0), (0.31, 0.25), (0.24, 0.75), (0.19, 1.05), (0.23, 1.28), (0.21, 1.42), (0.07, 1.53), (0.07, 1.6), (0.12, 1.68), (0.13, 1.79), (0.08, 1.9), (0, 1.92)]
 
 
+@ornament
 def statue(mesh: Mesh, place: np.ndarray, base: float, size: float, cover: Surface, sides=10, ahead=(1.0, 0.0), raised=False):
     """A draped standing figure, 1.92 m tall at size 1. `raised`: one arm up."""
     lathe(mesh, place, [(r * size, base + h * size) for r, h in FIGURE], cover, sides)
@@ -169,6 +189,7 @@ def statue(mesh: Mesh, place: np.ndarray, base: float, size: float, cover: Surfa
         tube(mesh, frame.space([(u * size, side * v * size, base + h * size) for u, v, h in arm]), np.array([0.075, 0.062, 0.045]) * size, cover, 6)
 
 
+@ornament
 def reclining(mesh: Mesh, place: np.ndarray, ahead, base: float, size: float, cover: Surface):
     """A figure lying on one elbow, 2.3 m long at size 1, its feet ahead."""
     frame = Frame(place, ahead)

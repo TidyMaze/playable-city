@@ -4,7 +4,7 @@ Real cities, generated from public data, to drive and walk through in the browse
 
 **[Play it](https://tidymaze.github.io/playable-city/)** in the browser: keyboard and mouse on a computer, two thumbs on a phone or tablet.
 
-Follow a golden light through the city, on foot or by car, from one real place to the next. The whole municipality is there: 80,000 buildings, 190,000 trees, twenty modelled landmarks. Day turns into night in twelve minutes, or one hour at a time with the T key (the +1 h button on a phone): street lamps, shop windows and the lights of the flats come on. See [PLAN.md](PLAN.md) for how it is made.
+Follow a golden light through the city, on foot or by car, from one real place to the next. The whole municipality is there: 80,000 buildings, 190,000 trees, twenty-four modelled landmarks. Day turns into night in twelve minutes, or one hour at a time with the T key (the +1 h button on a phone): street lamps, shop windows and the lights of the flats come on. See [PLAN.md](PLAN.md) for how it is made.
 
 ## Run it
 

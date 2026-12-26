@@ -126,7 +126,7 @@ def surfaces(roads: list[dict], waters: list[dict], lawns: shapely.Geometry, pav
              dug: shapely.Geometry = shapely.Polygon(), laid: dict[str, shapely.Geometry] = {}) -> dict[str, shapely.Geometry]:
     """Non-overlapping areas for a whole cell. What none of them covers is a courtyard. Where it is `dug`, there is no ground at all.
 
-    `laid`: what certain places are covered with, whatever the survey says. Only roads, water and lawns stay as they are there.
+    `laid`: what certain places are covered with, whatever the survey says. Only roads, streets, water and lawns stay as they are there.
     """
 
     def strips(wanted, wider=0.0):
@@ -153,7 +153,7 @@ def surfaces(roads: list[dict], waters: list[dict], lawns: shapely.Geometry, pav
     pavement = without(shapely.union_all([strips(drivable, PAVEMENT), paved, walks], grid_size=0.01), road, street, path, water, grass)
     areas = {"road": road, "street": street, "path": path, "water": water, "grass": grass, "pavement": pavement}
     for kind, place in laid.items():
-        place = without(place, road, water, grass)
+        place = without(place, road, street, water, grass)
         areas = {other: without(area, place) for other, area in areas.items()}
         areas[kind] = surfaces_only(shapely.union(areas[kind], place, grid_size=0.01))
     if dug.is_empty:
@@ -214,7 +214,7 @@ def add_ground(mesh: Mesh, terrain: Terrain, areas: dict, x: int, y: int):
         if pieces and kind != "dug":
             triangles = np.concatenate(pieces)
             if kind == "water":
-                mesh.add(np.concatenate([triangles, terrain.water(triangles)[..., None]], -1), COVERS[kind], solid=False)
+                mesh.add(np.concatenate([triangles, terrain.water(triangles)[..., None]], -1), COVERS[kind], water=True)
                 continue
             raised = 0 if kind in LOW else CURB
             points = np.concatenate([triangles, terrain.height(triangles)[..., None] + raised], -1)

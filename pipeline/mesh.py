@@ -7,6 +7,7 @@ Besides position, normal and colour, every vertex carries
 
 import json
 import struct
+from functools import wraps
 from typing import NamedTuple
 
 import mapbox_earcut
@@ -18,6 +19,9 @@ UNIT = 64  # positions are stored as whole 1/64 m, the same lattice for every ti
 
 # Texture layers, in the order of models/pack.py.
 ASPHALT, SLABS, SETTS, GRAVEL, GRASS, ASHLAR, PLASTER, RUBBLE, SLATE, TILES, CONCRETE, ROOFING = range(12)
+
+
+SOLID, ORNAMENT, WATER = range(3)
 
 
 class Surface(NamedTuple):
@@ -68,6 +72,20 @@ def polygons(geometry) -> list[shapely.Polygon]:
     return [part for part in parts if part.geom_type == "Polygon" and part.area > 0.005]
 
 
+def ornament(build):
+    """Marks a function that draws on a mesh what nobody can touch: it is seen, but left out when the game makes a tile solid, which takes time."""
+
+    @wraps(build)
+    def draw(mesh: "Mesh", *args, **kwargs):
+        before, mesh.within_reach = mesh.within_reach, False
+        try:
+            return build(mesh, *args, **kwargs)
+        finally:
+            mesh.within_reach = before
+
+    return draw
+
+
 class Mesh:
     """Coordinates go in as (east, north, height) and come out as Y-up game axes."""
 
@@ -77,9 +95,10 @@ class Mesh:
         self.colours: list[np.ndarray] = []
         self.surfaces: list[np.ndarray] = []
         self.bays: list[np.ndarray] = []
-        self.solid: list[bool] = []
+        self.kinds: list[int] = []  # in the order they are written: SOLID, ORNAMENT, WATER
+        self.within_reach = True
 
-    def add(self, points: np.ndarray, cover: Surface, normals: np.ndarray | None = None, solid=True,
+    def add(self, points: np.ndarray, cover: Surface, normals: np.ndarray | None = None, water=False,
             bays: np.ndarray | None = None, facade: Facade = NO_FACADE):
         """Add (n, 3, 3) triangles. Flat normals are computed unless given."""
         if len(points) == 0:
@@ -97,7 +116,7 @@ class Mesh:
         self.colours.append(np.broadcast_to(cover.tint, (points.shape[0] * 3, 4)))
         self.surfaces.append(np.broadcast_to(np.array([cover.layer, *facade], np.uint8), (points.shape[0] * 3, 4)))
         self.bays.append(bays.reshape(-1, 2))
-        self.solid.append(solid)
+        self.kinds.append(WATER if water else SOLID if self.within_reach else ORNAMENT)
 
     def quads(self, a, b, c, d, cover: Surface, normals=None, bays=None, facade: Facade = NO_FACADE):
         """Add (n, 3) corner arrays, counter-clockwise seen from the visible side. `bays`: the same four corners, (n, 2) each."""
@@ -122,10 +141,11 @@ class Mesh:
         self.quads(*(high[i:i + 1] for i in range(4)), cover)
 
     def glb(self, origin: tuple[float, float], extras: dict) -> bytes:
-        order = sorted(range(len(self.points)), key=lambda i: not self.solid[i])  # solid triangles first
+        order = sorted(range(len(self.points)), key=lambda i: self.kinds[i])
         points = np.concatenate([self.points[i] for i in order]) - [origin[0], origin[1], 0]
         normals = np.concatenate([self.normals[i] for i in order])
-        extras = extras | {"solid": sum(len(part) for part, solid in zip(self.points, self.solid) if solid)}
+        until = lambda last: sum(len(part) for part, kind in zip(self.points, self.kinds) if kind <= last)
+        extras = extras | {"solid": until(SOLID), "dry": until(ORNAMENT)}  # where each kind ends in the list of indices
         vertex = np.zeros(len(points), dtype=[("position", "<i2", 4), ("normal", "i1", 4), ("colour", "u1", 4), ("surface", "u1", 4), ("bays", "<i2", 2)])
         vertex["position"][:, :3] = np.clip(np.round(points[:, [0, 2, 1]] * [UNIT, UNIT, -UNIT]), -32767, 32767)
         vertex["surface"] = np.concatenate([self.surfaces[i] for i in order])
