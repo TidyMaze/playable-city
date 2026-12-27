@@ -13,6 +13,7 @@ const DROWNED = 4; // metres below the lowest ground
 const CAR_HEIGHT = 0.7; // metres from the ground to the car's centre
 const FALLEN = 3; // metres below the lookout
 const NEARBY = [4, 5.5, 7, 9, 12, 16, 20]; // metres from the player to the car that follows
+const REFUSED = 3; // seconds during which the player is told that the car cannot come
 const REMEMBER = 1; // seconds between two remembered places
 
 export interface GameInput {
@@ -21,11 +22,14 @@ export interface GameInput {
   jump: boolean; // handbrake when driving
   sprint: boolean;
   use: boolean; // true on the step the key was pressed
-  recover: boolean;
+  recover: boolean; // the car upright when driving, beside the player when on foot
   climb: boolean; // up to the lookout, or back
 }
 
 export const IDLE: GameInput = { forward: 0, left: 0, jump: false, sprint: false, use: false, recover: false, climb: false };
+
+/** The city, not what moves in it. */
+const fixed = (collider: RAPIER.Collider) => collider.parent() === null || collider.parent()!.isFixed();
 
 interface Place {
   point: THREE.Vector3;
@@ -47,6 +51,7 @@ export class Game {
   private sinceRemembered = 0;
   /** What the player left to go up to the lookout. */
   private below?: { driving: boolean; feet: THREE.Vector3; heading: number };
+  private refused = 0;
   /** Where the player is going, until there is ground to stand on. */
   private landing?: Spawn;
 
@@ -110,6 +115,16 @@ export class Game {
     return this.driving && Math.abs(this.car.speed) < EXIT_SPEED;
   }
 
+  /** The car can be called from anywhere on foot, except from the lookout. */
+  get canCall() {
+    return !this.driving && !this.high && !this.waiting;
+  }
+
+  /** The car was called a moment ago, where there is no room for it. */
+  get noRoom() {
+    return this.refused > 0;
+  }
+
   /** On the lookout, for the view. */
   get high() {
     return this.below !== undefined;
@@ -146,23 +161,28 @@ export class Game {
   }
 
   private land({ x, y, z, heading }: Spawn) {
-    const { walker, car } = this;
+    const { walker } = this;
     this.landing = undefined;
     this.world.step(); // registers the new colliders for the queries
     const feet = new THREE.Vector3(x, this.floor(x, y, z) ?? y, z);
     walker.appear(feet, heading);
     this.walkerPlaces = [{ point: walker.pose.position.clone(), heading }];
+    this.bringCar(feet, heading);
+  }
+
+  /** Put the car down close to the player, wherever it was. False if there is no room. */
+  private bringCar(feet: THREE.Vector3, heading: number) {
     const room = this.findRoom(feet, heading);
-    if (!room) return;
-    car.body.setEnabled(true);
-    car.place(room.point, room.heading);
+    if (!room) return false;
+    this.car.body.setEnabled(true);
+    this.car.place(room.point, room.heading);
     this.carPlaces = [room];
+    return true;
   }
 
   /** Altitude of the ground near this one, the player and the car left out. */
   private floor(x: number, y: number, z: number) {
-    const solid = (collider: RAPIER.Collider) => collider.parent() === null || collider.parent()!.isFixed();
-    const hit = this.world.castRay(new RAPIER.Ray({ x, y: y + 2, z }, { x: 0, y: -1, z: 0 }), 5, true, undefined, undefined, undefined, undefined, solid);
+    const hit = this.world.castRay(new RAPIER.Ray({ x, y: y + 2, z }, { x: 0, y: -1, z: 0 }), 5, true, undefined, undefined, undefined, undefined, fixed);
     return hit && y + 2 - hit.timeOfImpact;
   }
 
@@ -196,6 +216,11 @@ export class Game {
     this.city?.update(this.focus);
     if (this.waiting) return; // rather than fall through
     if (this.landing) this.land(this.landing);
+    this.refused -= STEP;
+    if (input.recover && this.canCall) {
+      const feet = this.focus.clone().setY(this.focus.y - WALKER_CENTER);
+      this.refused = this.bringCar(feet, cameraYaw) ? 0 : REFUSED;
+    }
     if (this.city) this.car.body.setEnabled(this.city.isSolid(this.car.pose.position)); // left behind: frozen
 
     if (input.use) {
@@ -264,8 +289,10 @@ export class Game {
   private findExit() {
     const shape = new RAPIER.Capsule(WALKER_SHAPE.halfHeight, WALKER_SHAPE.radius);
     for (const [x, z] of [[-1.5, 0], [1.5, 0], [0, 2.8], [0, -2.8]]) {
-      const start = new THREE.Vector3(x, 0, z).applyQuaternion(this.car.pose.rotation).add(this.car.pose.position);
-      start.y += 1;
+      const inside = this.car.pose.position.clone().setY(this.car.pose.position.y + 1);
+      const start = new THREE.Vector3(x, 0, z).applyQuaternion(this.car.pose.rotation).add(inside);
+      const door = start.clone().sub(inside);
+      if (this.world.castRay(new RAPIER.Ray(inside, door.clone().normalize()), door.length(), true, undefined, undefined, undefined, undefined, fixed)) continue; // behind a wall
       const hit = this.world.castRay(new RAPIER.Ray(start, { x: 0, y: -1, z: 0 }), 4, true);
       if (!hit) continue;
       const feet = start.clone().setY(start.y - hit.timeOfImpact);

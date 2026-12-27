@@ -260,6 +260,28 @@ test('goes up to the lookout, cannot fall off, and comes back', { skip }, async 
   assert.ok(game.driving && game.focus.distanceTo(left) < 1, 'back at the wheel, where the car stopped');
 });
 
+test('the car can be called from afar, but not up to the lookout', { skip }, async () => {
+  const game = await Game.inCity(read);
+  const settle = async () => {
+    do game.step(IDLE, 0), await new Promise((done) => setTimeout(done)); while (game.waiting);
+  };
+  const call = () => game.step({ ...IDLE, recover: true }, 0);
+  const away = () => game.car.pose.position.distanceTo(game.focus);
+
+  game.car.place(new THREE.Vector3(3000, 20, 3000), 0); // where nothing is loaded
+  for (let i = 0; i < 10; i++) game.step(IDLE, 0);
+  assert.ok(away() > 1000);
+  game.step({ ...IDLE, climb: true }, 0);
+  await settle();
+  call();
+  assert.ok(game.high && away() > 1000, 'not on the tower');
+  game.step({ ...IDLE, climb: true }, 0);
+  await settle();
+  call();
+  for (let i = 0; i < 60; i++) game.step(IDLE, 0);
+  assert.ok(away() < 22 && game.car.body.isEnabled());
+});
+
 test('goes straight to every sight, with the car close by', { skip }, async (t) => {
   const game = await Game.inCity(read);
   const faults: string[] = [];
@@ -341,6 +363,38 @@ test('streets are level from side to side', { skip }, async (t) => {
     const tilt = Math.abs((await groundAt(game, ...left)) - (await groundAt(game, ...right))) / Math.hypot(left[0] - right[0], left[1] - right[1]);
     t.diagnostic(`${name}: ${(tilt * 100).toFixed(1)}%`);
     assert.ok(tilt < 0.08, `${name} tilts by ${(tilt * 100).toFixed(0)}%`);
+  }
+});
+
+test('the Erdre can be approached where a tile is nothing but water', { skip: full }, async () => {
+  const game = await Game.inCity(read);
+  game.goTo({ x: 8 * 250 - 60, y: 5, z: -(33 * 250 + 100), heading: 0 });
+  for (let i = 0; i < 2000 && game.waiting; i++) {
+    game.step(IDLE, 0);
+    await new Promise((done) => setTimeout(done));
+  }
+  assert.ok(!game.waiting);
+});
+
+// These walls were missing: a neighbour touches part of them, or the ground dips below them. Whoever got in could not get out.
+test('nobody walks into a building', { skip: full }, async () => {
+  const game = await Game.inCity(read);
+  for (const [name, foot, outside, from] of [
+    ['longer than its neighbour, centre', [354451, 6689545.5], [354449.1, 6689545]],
+    ['longer than its neighbour, north', [356113.5, 6692631.1], [356113.7, 6692633.1]],
+    ['longer than its neighbour, west', [354624.8, 6689845], [354626.8, 6689845.4]],
+    ['under the ridge of its roof', [357563.8, 6686772.2], [357563.6, 6686770.2]],
+    ['above a dip', [355284.1, 6689787.9], [355284.9, 6689789.7]],
+    ['beside the open hall of the station', [356435.9, 6689440], [356433.9, 6689439.5], 10], // under it
+  ] as [string, number[], number[], number?][]) {
+    const out = new THREE.Vector3(outside[0] - foot[0], 0, foot[1] - outside[1]).normalize();
+    const wall = new THREE.Vector3(foot[0] - 355500, 0, 6689500 - foot[1]);
+    const start = wall.clone().add(out);
+    const inwards = Math.atan2(out.x, out.z);
+    game.goTo({ x: start.x, y: await groundAt(game, start.x + 355500, 6689500 - start.z, from), z: start.z, heading: inwards });
+    for (let i = 0; i < 2 / STEP; i++) game.step({ ...IDLE, forward: 1 }, inwards);
+    const deep = -game.focus.clone().sub(wall).dot(out);
+    assert.ok(deep < 0, `${name}: ${deep.toFixed(1)} m inside`);
   }
 });
 

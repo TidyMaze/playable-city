@@ -63,7 +63,7 @@ const lampMap = new LampMap();
 const beacon = tour && new Beacon(scene);
 const markers = { goal: new Marker(element('goal-marker')), car: new Marker(element('car-marker')) };
 const WALK_HELP = touchScreen ? 'Left thumb: move, push further to run\nRight thumb: look around'
-  : 'WASD / ZQSD  move\nShift  sprint\nSpace  jump\nG  go to a place\nV  the view from above\nH  the time of day\nClick  look with the mouse';
+  : 'WASD / ZQSD  move\nShift  sprint\nSpace  jump\nR  call the car\nG  go to a place\nV  the view from above\nH  the time of day\nClick  look with the mouse';
 const DRIVE_HELP = touchScreen ? 'Left thumb: drive and steer, pull back to brake\nRight thumb: look around'
   : 'WASD / ZQSD  drive\nSpace  handbrake\nR  put the car upright\nG  go to a place\nV  the view from above\nH  the time of day\nClick  look with the mouse';
 const HELP_TIME = 15; // seconds on foot, then again in the car
@@ -113,8 +113,9 @@ function updateHud(dt: number) {
   element('controls').hidden = !element('time').hidden; // same place on a phone
   element('card').classList.toggle('away', cardLeft <= 0);
 
-  const action = game.high ? ['V', 'back down'] : game.overturned ? ['R', 'put the car upright'] : game.canEnter ? ['E', 'get in'] : game.canExit ? ['E', 'get out'] : undefined;
-  const word = game.waiting ? 'Loading…' : '';
+  const action = game.high ? ['V', 'back down'] : game.overturned ? ['R', 'put the car upright'] : game.canEnter ? ['E', 'get in'] : game.canExit ? ['E', 'get out']
+    : touchScreen && game.canCall ? ['R', 'call the car'] : undefined; // the keyboard has it in the help
+  const word = game.waiting ? 'Loading…' : game.noRoom ? 'No room for the car here' : '';
   const onFoot = driving && !game.overturned && tour?.place.foot && tour.distance(game.focus) < 60;
   if (touchScreen) {
     element('prompt').textContent = onFoot ? 'This place is reached on foot' : word;

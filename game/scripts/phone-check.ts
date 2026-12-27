@@ -152,6 +152,12 @@ await play(async (page) => {
   await sleep(1000);
   await page.expect('a finger picks a place', 'document.getElementById("sights").hidden && !game.driving && Math.hypot(game.focus.x + 188, game.focus.z + 155) < 3');
   await tidy(page, 'over there');
+  await page.evaluate('game.car.place(game.car.pose.position.clone().setY(game.focus.y + 30), 0); 0');
+  await sleep(100);
+  await page.expect('the yellow button offers to call the car', 'document.getElementById("act").textContent === "call the car"');
+  await page.press('act');
+  await sleep(300);
+  await page.expect('and brings it', 'Math.abs(game.car.pose.position.y - game.focus.y) < 3 && game.car.pose.position.distanceTo(game.focus) < 22');
 
   await page.evaluate('window.frame_ = renderer.domElement.width; renderer.render = ((draw) => function (...all) { draw.apply(this, all); const end = performance.now() + 60; while (performance.now() < end); })(renderer.render); 0');
   await sleep(6000);

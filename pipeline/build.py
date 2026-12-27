@@ -42,8 +42,13 @@ def street_name(road: dict) -> str:
     return f"{ABBREVIATIONS.get(kind, kind.title())} {rest}".strip()
 
 
-def build_cell(x: int, y: int, wanted: list[tuple[int, int]], origin: tuple[int, int], output: Path, listed: np.ndarray, special: dict) -> tuple[dict, float]:
-    """Write the wanted tiles (south-west corners) of one square kilometre."""
+def tile_of(point: shapely.Point) -> tuple[int, int]:
+    return int(point.x // TILE * TILE), int(point.y // TILE * TILE)
+
+
+def build_cell(x: int, y: int, wanted: list[tuple[int, int]], origin: tuple[int, int], output: Path, listed: np.ndarray, special: dict,
+               drawn: set[tuple[int, int]]) -> tuple[dict, float]:
+    """Write the wanted tiles (south-west corners) of one square kilometre. `drawn`: all those of the city."""
     yard = monuments.castle_yard(special)
     roads = [f for f in fetch.features("troncon_de_route", x, y)
              if not f["properties"]["fictif"] and not yard.contains(shapely.force_2d(shapely.geometry.shape(f["geometry"])))]
@@ -54,7 +59,9 @@ def build_cell(x: int, y: int, wanted: list[tuple[int, int]], origin: tuple[int,
     terrain.flatten(monuments.levels(special))
     lines = [shapely.force_2d(shapely.geometry.shape(f["geometry"])) for f in roads]
     streets = shapely.STRtree([line for line, f in zip(lines, roads) if level(f) == 0])
-    block = Block(fetch.features("batiment", x, y), terrain, streets, fetch.photo(x, y), x, y, monuments.cuts(special))
+    # Beyond the limit of the city nothing is drawn: no wall may count on a neighbour there.
+    houses = [f for f in fetch.features("batiment", x, y) if tile_of(shapely.make_valid(shapely.force_2d(shapely.geometry.shape(f["geometry"]))).centroid) in drawn]
+    block = Block(houses, terrain, streets, fetch.photo(x, y), x, y, monuments.cuts(special), special)
     near = shapely.box(x - TILE, y - TILE, x + CELL + TILE, y + CELL + TILE)
     dug = shapely.union_all([passage.dug(place, block.removed) for place in monuments.spots(special, "passage") if near.contains(shapely.Point(place[:2]))])
     areas = surfaces(roads, waters, greenery.lawns(x, y), block.paved(), dug, monuments.laid(special) | {"ballast": rails.bed(tracks)})
@@ -197,8 +204,9 @@ def main():
     fetched = time.time() - start
     size = 4 if len(cells) < 4 else 16  # sharing one square kilometre only pays off when there are idle processors
     chunks = [(cell, tiles[i:i + size]) for cell, tiles in cells.items() for i in range(0, len(tiles), size)]
+    drawn = {tile for tiles in cells.values() for tile in tiles}
     with ProcessPoolExecutor(min(len(chunks), max(1, (os.cpu_count() or 4) - 4))) as pool:
-        jobs = [pool.submit(build_cell, *cell, tiles, origin, output, listed, config.get("landmarks", {})) for cell, tiles in chunks]
+        jobs = [pool.submit(build_cell, *cell, tiles, origin, output, listed, config.get("landmarks", {}), drawn) for cell, tiles in chunks]
         chosen = choose(config)  # meanwhile
         results = [job.result() for job in jobs]
         for count, _ in results:

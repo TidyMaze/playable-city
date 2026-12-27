@@ -294,6 +294,27 @@ Not faithful: the hall is empty of shops and ticket gates, the town hall cannot 
 
 Not solved: those 20 low passages. One border between two cells, near a slip road, differs by 1.8 cm.
 
+**Calling the car** (27 December 2026), on the owner's request. On foot, R (the yellow button on a phone) puts the car down upright on the nearest level room within 20 m of the player, with the same search as after a jump to a place. Where there is none, such as in a small closed courtyard, the car stays where it was and the game says so.
+
+**No way into the buildings** (27 December 2026), on the owner's request. In places one could walk into a building, then not get out: its walls are drawn from outside only, but stop from both sides. Six causes:
+
+- A wall whose middle touches a neighbour was left out over its whole length, even where it goes on beyond the neighbour. This was nearly all of them. Walls are now cut where the neighbour begins and ends.
+- Walls started below the lowest corner of the building, and hung in the air where the ground dips between two corners.
+- Landmarks hid the walls of the houses beside them, though their own shape is open or narrower than surveyed (station, stadium, cathedral).
+- So did houses beyond the city limit, which are not drawn (159 places).
+- A wall right under the ridge of a roof was taken for the line between both slopes.
+- The driver got out through a wall when the car stood against it.
+
+A probe every 50 cm along every wall that looks outside, 5.6 million in all, looks for places at least 1 m wide where nothing stops a walker:
+
+| Whole city | Before | After |
+|---|---|---|
+| Gaps in ordinary buildings | 19,803, in 16,345 buildings | 5 |
+
+Those five are roofs level with the ground uphill, not ways in. Around the landmarks, whose shape differs from the survey, a simulated walker explored every place within reach and saw no large wall from behind. Covered passages through ordinary buildings, which are not modelled, are now closed for good.
+
+Found on the way: the game froze near two tiles of the Erdre that hold nothing but water. Fixed.
+
 ## Sources
 
 - [BD TOPO](https://www.data.gouv.fr/datasets/bd-topo-r) and [LiDAR HD terrain model](https://www.data.gouv.fr/datasets/mnt-lidar-hd), IGN

@@ -145,6 +145,42 @@ test('driver leaves by the free side when a wall blocks the door', () => {
   assert.ok(game.walker.pose.position.z > -35.8, 'not inside the building');
 });
 
+test('the car comes when called, back on its wheels', () => {
+  const game = Game.onTestGround();
+  game.walker.body.setTranslation({ x: 25, y: 1.1, z: 120 }, true);
+  game.car.body.setRotation({ x: 0, y: 0, z: 1, w: 0 }, true); // on its roof, far away
+  run(game, 1);
+  assert.ok(tilt(game) > 90 && game.car.pose.position.distanceTo(game.walker.pose.position) > 50);
+  run(game, STEP, { recover: true });
+  run(game, 1);
+  const gap = game.walker.pose.position.distanceTo(game.car.pose.position);
+  assert.ok(gap > 2 && gap < 6, `close by (${gap.toFixed(2)} m)`);
+  assert.ok(tilt(game) < 2 && !game.driving && !game.noRoom);
+});
+
+test('the car stays where it is when there is no room beside the player', () => {
+  const game = Game.onTestGround();
+  game.walker.body.setTranslation({ x: 25, y: 1.1, z: 120 }, true);
+  for (const [x, z] of [[2, 0], [-2, 0], [0, 2], [0, -2]]) { // a tiny courtyard
+    game.world.createCollider(RAPIER.ColliderDesc.cuboid(x ? 0.1 : 2, 3, z ? 0.1 : 2).setTranslation(25 + x, 3, 120 + z));
+  }
+  run(game, 1);
+  const place = game.car.pose.position.clone();
+  run(game, STEP, { recover: true });
+  assert.ok(game.noRoom);
+  run(game, 4);
+  assert.ok(!game.noRoom && game.car.pose.position.distanceTo(place) < 0.1);
+});
+
+test('nobody gets out through a wall', () => {
+  const game = onTheRoad(25, 120);
+  const { x, z } = game.car.pose.position;
+  game.world.createCollider(RAPIER.ColliderDesc.cuboid(0.02, 3, 20).setTranslation(x - 1.05, 3, z)); // against the driver's door
+  run(game, 0.2);
+  run(game, STEP, { use: true });
+  assert.ok(!game.driving && game.walker.pose.position.x > x - 1, 'on the side of the street');
+});
+
 test('one step is far cheaper than a frame', (t) => {
   const game = onTheRoad();
   const start = performance.now();

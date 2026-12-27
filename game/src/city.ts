@@ -220,7 +220,8 @@ export class City {
     const source = geometry.getAttribute('position');
     const points = new Float32Array(source.count * 3);
     for (let i = 0; i < source.count; i++) points.set([source.getX(i) * scale.x, source.getY(i) * scale.x, source.getZ(i) * scale.x], i * 3);
-    const shape = RAPIER.ColliderDesc.trimesh(points, new Uint32Array(geometry.index!.array.slice(0, tile.solid)));
+    const shape = tile.solid ? RAPIER.ColliderDesc.trimesh(points, new Uint32Array(geometry.index!.array.slice(0, tile.solid)))
+      : RAPIER.ColliderDesc.ball(0.01).setSensor(true); // nothing but water: the engine refuses an empty shape
     tile.collider = this.world.createCollider(shape.setTranslation(position.x, position.y, position.z));
     const trunk = (x: number, y: number, z: number, radius: number) =>
       this.world.createCollider(RAPIER.ColliderDesc.cylinder(1.5, radius).setTranslation(position.x + x, y + 1.4, position.z + z));

@@ -18,6 +18,7 @@ TUFFEAU = [surface(ASHLAR, c) for c in (0xCDBE9E, 0xC3B493, 0xD2C5A9, 0xBCAE90, 
 RENDER = [surface(PLASTER, c) for c in (0xCDC3AE, 0xC4B79E, 0xD3CABA, 0xBDAF97, 0xCBB896, 0xB8B0A2, 0xD0BFA8)]
 PALE = [surface(PLASTER, c) for c in (0xCFC9BC, 0xD6D0C4, 0xC5BDAC, 0xC2BBAE)] + [surface(CONCRETE, c) for c in (0xB9B6AE, 0xC6C2B9)]
 CLAD = [surface(CONCRETE, c) for c in (0xB5B8BA, 0xC5C6C4, 0x9FA5AA, 0xBBB4A6)]
+BESIDE = 0.35  # metres from a wall to the neighbour that hides it
 CHIMNEY, POTS = surface(PLASTER, 0xB3A591), surface(PLASTER, 0xA0593E)
 
 
@@ -43,7 +44,8 @@ class Block:
     """All the buildings of a cell, so that walls know their neighbours and the street."""
 
     def __init__(self, features: list[dict], terrain: Terrain, streets: shapely.STRtree, photo: np.ndarray, x: int, y: int,
-                 cuts: shapely.Geometry = shapely.Polygon()):
+                 cuts: shapely.Geometry = shapely.Polygon(), special: dict = {}):
+        self.special = special  # landmarks: their own shape may be open or narrower than surveyed, so they hide no wall
         self.streets = streets
         self.terrain = terrain
         ages = self.ages(features)
@@ -83,13 +85,37 @@ class Block:
         around = shapely.union_all(shapely.buffer(old, 48, quad_segs=2), grid_size=0.01)
         return shapely.buffer(around, -18, quad_segs=2)  # 30 m, without leaving a hole in the middle of a square
 
+    def hides(self, other: Building, building: Building) -> bool:
+        return other.name != building.name and other.name not in self.special
+
     def beside(self, points: np.ndarray, building: Building) -> np.ndarray:
         """Gutter altitude of whatever stands at these points, -inf when nothing does."""
         found = np.full(len(points), -np.inf)
         which, others = self.tree.query(shapely.points(points), predicate="intersects")
-        other = np.array([self.buildings[i].name != building.name for i in others], bool)
+        other = np.array([self.hides(self.buildings[i], building) for i in others], bool)
         np.maximum.at(found, which[other], self.gutters[others[other]])
         return found
+
+    def split(self, a: np.ndarray, b: np.ndarray, building: Building) -> tuple[np.ndarray, np.ndarray]:
+        """The same walls, cut where a neighbour begins or ends: it hides only what it touches."""
+        length = np.linalg.norm(b - a, axis=1)
+        out = np.column_stack([(b - a)[:, 1], -(b - a)[:, 0]]) / length[:, None] * BESIDE
+        lines = shapely.linestrings(np.stack([a + out, b + out], 1))
+        cuts: dict[int, list[float]] = {}
+        for wall, other in zip(*self.tree.query(lines, predicate="intersects")):
+            if self.hides(self.buildings[other], building):
+                touched = shapely.get_coordinates(shapely.intersection(lines[wall], self.buildings[other].footprint))
+                cuts.setdefault(int(wall), []).extend((touched - a[wall] - out[wall]) @ (b[wall] - a[wall]) / length[wall])
+        starts, ends = [], []
+        for wall in range(len(a)):
+            at = [0.0]
+            for cut in sorted(cuts.get(wall, [])):
+                if cut - at[-1] > 0.1 and length[wall] - cut > 0.1:
+                    at.append(cut)
+            points = a[wall] + np.outer(np.array(at) / length[wall], b[wall] - a[wall])
+            starts.append(points)
+            ends.append(np.vstack([points[1:], b[wall]]))
+        return np.concatenate(starts), np.concatenate(ends)
 
     def facing(self, middle: np.ndarray, out: np.ndarray) -> np.ndarray:
         """Whether these walls look at a street less than 15 m away."""
@@ -123,6 +149,7 @@ def measure(feature: dict, old: bool, terrain: Terrain, photo: np.ndarray, x: in
             continue
         footprint = shapely.geometry.polygon.orient(footprint)
         ground = terrain.height(shapely.get_coordinates(footprint))
+        around = terrain.height(shapely.get_coordinates(shapely.segmentize(footprint, 2)))  # it may dip between two corners
         floor = facts["altitude_minimale_sol"] or ground.min()
         height = facts["hauteur"] or 3 * (facts["nombre_d_etages"] or 2)
         gutter = facts["altitude_minimale_toit"] or floor + height
@@ -145,7 +172,7 @@ def measure(feature: dict, old: bool, terrain: Terrain, photo: np.ndarray, x: in
             style, wall = BLANK, surface(RUBBLE, 0xA49A88)
         if style == CHURCH:
             storeys = 1
-        found.append(Building(facts["cleabs"], key, footprint, (centre.x, centre.y), ground.min() - 0.5, float(ground.mean()), gutter, rise, style, old, wall,
+        found.append(Building(facts["cleabs"], key, footprint, (centre.x, centre.y), around.min() - 0.5, float(ground.mean()), gutter, rise, style, old, wall,
                               choose_roof(facts, rise, footprint, photo, x, y), storeys))
     return found
 
@@ -215,9 +242,11 @@ def add_walls(mesh: Mesh, building: Building, block: Block, polygon: shapely.Pol
         a, b, length = a[length > 0.02], b[length > 0.02], length[length > 0.02]
         if not len(a):
             continue
+        a, b = block.split(a, b, building)
+        length = np.linalg.norm(b - a, axis=1)
         out = np.column_stack([(b - a)[:, 1], -(b - a)[:, 0]]) / length[:, None]
         middle = (a + b) / 2
-        beside = block.beside(middle + out * 0.35, building)
+        beside = block.beside(middle + out * BESIDE, building)
         party = beside > -np.inf
         base = np.where(party, np.maximum(building.base, beside - 0.6), building.base)
         high_a, high_b = top(a), top(b)
@@ -280,7 +309,8 @@ def add_gable(mesh: Mesh, building: Building, block: Block) -> bool:
     centre = corners[:4].mean(0)
     offset = lambda points: (points - centre) @ across
     top = lambda points: gutter + rise * np.clip(1 - np.abs(offset(points)) / half, 0, 1)
-    on_ridge = lambda a, b: (np.abs(offset(a)) < 1e-3) & (np.abs(offset(b)) < 1e-3)
+    inside = lambda points: shapely.distance(shapely.points(points), footprint.boundary) > 0.01  # a wall may stand right under the ridge
+    on_ridge = lambda a, b: (np.abs(offset(a)) < 1e-3) & (np.abs(offset(b)) < 1e-3) & inside((a + b) / 2)
     reach = lengths[along] + 2
     for sign in (1, -1):
         line = [centre - ridge * reach, centre + ridge * reach]
