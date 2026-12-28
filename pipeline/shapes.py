@@ -3,7 +3,7 @@
 import numpy as np
 import shapely
 
-from mesh import Facade, Mesh, NO_FACADE, Surface, ornament, triangulate
+from mesh import Facade, Mesh, NO_FACADE, Surface, ornament, polygons, triangulate
 
 
 class Frame:
@@ -86,6 +86,56 @@ def prism(mesh: Mesh, frame: Frame, shape: shapely.Polygon, v0: float, v1: float
 def arch(middle: float, half: float, foot: float, spring: float, rise: float) -> shapely.Polygon:
     turn = np.linspace(0, np.pi, 13)
     return shapely.Polygon([(middle - half, foot), (middle + half, foot), *zip(middle + half * np.cos(turn), spring + rise * np.sin(turn))])
+
+
+def pointed(middle: float, half: float, foot: float, top: float) -> shapely.Polygon:
+    """An opening under a pointed arch."""
+    t = np.linspace(0, 1, 7)
+    across, up = half * (1 - t ** 2.2), top - half * 1.6 * (1 - np.sin(t * np.pi / 2))
+    return shapely.Polygon([(middle + half, foot), *zip(middle + across, up), *zip(middle - across[-2::-1], up[-2::-1]), (middle - half, foot)]).buffer(0)
+
+
+def wall(mesh: Mesh, frame: Frame, shape: shapely.Polygon, holes: list, cover: Surface, back: Surface | None = None, depth=0.6):
+    """A wall drawn as (u, altitude) with openings, seen from the right of u. `back`: closes the openings at the far side."""
+    for part in polygons(shape.difference(shapely.union_all(holes))):
+        prism(mesh, frame, part, 0, depth, cover)
+    for hole in holes if back else []:
+        panel(mesh, frame, hole, depth - 0.02, back)
+
+
+def panel(mesh: Mesh, frame: Frame, shape: shapely.Polygon, v: float, cover: Surface):
+    """A flat shape drawn as (u, altitude), seen from the right of u."""
+    face = triangulate(shape).reshape(-1, 2)
+    mesh.add(frame.space(np.column_stack([face[:, 0], np.full(len(face), v), face[:, 1]])).reshape(-1, 3, 3), cover)
+
+
+def stage(mesh: Mesh, ring: np.ndarray, low: float, high: float, cover: Surface, back: Surface, holes, depth=0.6):
+    """One storey of a tower with openings on every side. `holes(length)` gives them for a wall of that length."""
+    for a, b in zip(ring, np.roll(ring, -1, axis=0)):
+        length = np.linalg.norm(b - a)
+        wall(mesh, Frame(a, b - a), shapely.box(0, low, length, high), holes(length), cover, back, depth)
+
+
+@ornament
+def tracery(mesh: Mesh, frame: Frame, hole: shapely.Polygon, lights: int, cover: Surface, v=0.25, bar=0.16):
+    """Stone bars in a church window: upright ones below, a net of round holes in the arch."""
+    left, foot, right, top = hole.bounds
+    spring = top - (right - left) * 0.8
+    head = hole.intersection(shapely.box(left, spring, right, top))
+    bars = [shapely.box(x - bar / 2, foot, x + bar / 2, spring + 0.1) for x in np.linspace(left, right, lights + 1)[1:-1]]
+    bars += [lace(part, (right - left) / lights * 0.85, bar) for part in polygons(head)] + [shapely.box(left, spring - bar / 2, right, spring + bar / 2)]
+    for part in polygons(shapely.union_all(bars).intersection(hole)):
+        prism(mesh, frame, part, v, v + 0.15, cover)
+
+
+@ornament
+def balustrade(mesh: Mesh, frame: Frame, u0: float, u1: float, low: float, high: float, cover: Surface, pitch=0.8, v=0.0):
+    """A pierced stone parapet."""
+    count = max(1, round((u1 - u0) / pitch))
+    pitch = (u1 - u0) / count
+    holes = [shapely.box(u0 + (i + 0.2) * pitch, low + 0.15, u0 + (i + 0.8) * pitch, high - 0.2) for i in range(count)]
+    for part in polygons(shapely.box(u0, low, u1, high).difference(shapely.union_all(holes))):
+        prism(mesh, frame, part, v, v + 0.25, cover)
 
 
 def pitched(mesh: Mesh, frame: Frame, u0, u1, half, eaves, ridge, cover: Surface, gable: Surface):

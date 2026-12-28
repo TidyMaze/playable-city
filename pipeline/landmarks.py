@@ -5,151 +5,100 @@ from dataclasses import replace
 
 import numpy as np
 import shapely
+import shapely.affinity
 
 import station
 from buildings import CHURCH, NOBLE, OFFICE, PALACE, TUFFEAU, Block, Building, add_hip
 from castle import castle
+from churches import DOOR, PALE, RED_DOOR, SLATES, STONE, basilica, buttresses, cathedral, portal
 from ground import Terrain
 from halls import halls
 from mesh import ASHLAR, CONCRETE, GRASS, PLASTER, ROOFING, RUBBLE, SLABS, SLATE, Mesh, Surface, ornament, polygons, surface, triangulate
-from shapes import Frame, arch, beam, block, lathe, lift, pitched, portico, prism, railing, statue, tube
+from shapes import Frame, arch, balustrade, beam, block, column, lathe, lift, panel, pitched, portico, prism, railing, statue, steps, tube, wall
 from townhall import town_hall
 
-STONE, SLATES, PALE = TUFFEAU[2], surface(SLATE, 0x4A505B), surface(ASHLAR, 0xDDD6C6)
 HOLE = surface(PLASTER, 0x2A2522)
-DOOR, RED_DOOR = surface(PLASTER, 0x3B2A20), surface(PLASTER, 0x7C2C27)
-
-
-def portal(mesh: Mesh, frame: Frame, u: float, v: float, wide: float, tall: float, base: float, cover: Surface, leaves: Surface = DOOR):
-    """A porch facing backwards (-u): nested pointed arches around a door."""
-
-    def arch(half, height, n=7):
-        """Half-circles meeting in a point, from the bottom right over the top to the bottom left."""
-        spring = height - half * 1.6
-        t = np.linspace(0, 1, n)
-        side = np.column_stack([half * (1 - t ** 2.2), spring + half * 1.6 * np.sin(t * np.pi / 2)])
-        return np.concatenate([[(half, 0)], side, side[-2::-1] * [-1, 1], [(-half, 0)]])
-
-    # Seen from the front, "right" is towards -v.
-    place = lambda flat, depth: np.column_stack([frame(np.column_stack([np.full(len(flat), u - 0.25 + depth), v - flat[:, 0]])), base + flat[:, 1]])
-    front = shapely.Polygon([(-wide / 2 - 0.9, 0), (wide / 2 + 0.9, 0), (wide / 2 + 0.9, tall + 0.4), (0, tall + 3.2), (-wide / 2 - 0.9, tall + 0.4)])
-    face = triangulate(front.difference(shapely.Polygon(arch(wide / 2, tall))))
-    mesh.add(place(face.reshape(-1, 2), -1.8).reshape(-1, 3, 3), cover)
-    outline = shapely.get_coordinates(front.exterior)[:-1]
-    outline = outline if shapely.is_ccw(front.exterior) else outline[::-1]
-    a, b = outline, np.roll(outline, -1, axis=0)
-    mesh.quads(place(b, -1.8), place(a, -1.8), place(a, 0.2), place(b, 0.2), cover)
-    steps = 4
-    for i in range(steps):
-        now, then = (arch(wide / 2 - k * 0.38, tall - k * 0.55) for k in (i, i + 1))
-        depth = -1.8 + i * 0.5
-        shade = Surface(cover.layer, np.append(cover.tint[:3] * (0.86 - 0.13 * i), 255).astype(np.uint8))  # no light finds its way in there
-        mesh.quads(place(now[:-1], depth), place(now[1:], depth), place(now[1:], depth + 0.5), place(now[:-1], depth + 0.5), shade)
-        mesh.quads(place(now[:-1], depth + 0.5), place(now[1:], depth + 0.5), place(then[1:], depth + 0.5), place(then[:-1], depth + 0.5), shade)
-    door = triangulate(shapely.Polygon(arch(wide / 2 - steps * 0.38, tall - steps * 0.55)))
-    mesh.add(place(door.reshape(-1, 2), 0.19).reshape(-1, 3, 3), leaves)
-
-
-def buttresses(mesh: Mesh, frame: Frame, places, aisle: float, nave: float, ground: float, floor: float, rests: tuple[float, float], cover: Surface = STONE):
-    """Flying buttresses on both sides, from the aisle wall up to the nave wall. `rests`: their heights at both ends."""
-    low, high = floor + rests[0], floor + rests[1]
-    for side in (-1, 1):
-        for u in places:
-            pier = frame([(u, side * (aisle + 0.6))])[0]
-            mesh.box(pier, frame.v, 2.6, 1.2, ground, low + 2.5, cover)
-            mesh.box(pier, frame.v, 0.8, 0.8, low + 2.5, low + 6, cover)
-            for shift in (-0.35, 0.35):  # both faces of the leaning arch
-                quad = list(frame.space([(u + shift, side * v, h) for v, h in ((aisle, low), (nave, high), (nave, high + 2), (aisle, low + 2.3))])[:, None])
-                mesh.quads(*(quad if (side > 0) == (shift < 0) else quad[::-1]), cover)
-            top = list(frame.space([(u + s, side * v, h) for s, v, h in ((-0.35, aisle, low + 2.3), (0.35, aisle, low + 2.3), (0.35, nave, high + 2), (-0.35, nave, high + 2))])[:, None])
-            mesh.quads(*(top if side < 0 else top[::-1]), cover)
-
-
-def cathedral(mesh: Mesh, terrain: Terrain, building: Building, block_: Block):
-    """Nantes cathedral: two flat towers, a high nave with flying buttresses, a transept and a round choir."""
-    frame = Frame((355783.5, 6689696.6), (104, 13.5))
-    ground = float(terrain.height(frame.rectangle(0, 100, -20, 20)).min()) - 1
-    z = lambda height: ground + 1 + height
-    nave, aisle = 8.2, 18.5
-
-    for side in (-1, 1):
-        centre = side * 10.3
-        low, high = centre - 5.6, centre + 5.6
-        block(mesh, frame.rectangle(0, 13, low, high), ground, z(16), PALE)
-        block(mesh, frame.rectangle(0.2, 12.8, low + 0.2, high - 0.2), z(16), z(61), PALE, CHURCH, 5.6, 3)
-        for level in (15.6, 30.6, 45.6, 60.4):
-            block(mesh, frame.rectangle(-0.35, 13.35, low - 0.35, high + 0.35), z(level), z(level + 0.7), PALE)
-        block(mesh, frame.rectangle(-0.2, 13.2, low - 0.2, high + 0.2), z(61), z(62.6), PALE)
-        for u in (0, 13):
-            for v in (low, high):
-                for top, size in ((24, 2.6), (44, 2.1), (57, 1.6)):
-                    mesh.box(frame([(u, v)])[0], frame.u, size, size, ground, z(top), PALE)
-                lathe(mesh, frame([(u, v)])[0], [(0.75, z(57)), (0.7, z(63)), (0.95, z(63.3)), (0.05, z(69))], PALE, 4, start=np.pi / 4)
-        portal(mesh, frame, 0, centre, 5.6, 10.5, z(0), PALE, RED_DOOR)
-    block(mesh, frame.rectangle(1, 13, -4.8, 4.8), ground, z(15), PALE)
-    block(mesh, frame.rectangle(1.6, 13, -4.8, 4.8), z(15), z(41), PALE, CHURCH, 9.6, 1)
-    block(mesh, frame.rectangle(1.1, 13, -4.8, 4.8), z(41), z(42.2), PALE)
-    pitched(mesh, frame, 1.7, 13, 4.8, z(42.2), z(53), SLATES, PALE)  # the gable between the towers
-    for height in (16.8, 42.2):  # balustrades
-        beam(mesh, *frame.space([(1.2, -4.7, z(height + 1.2)), (1.2, 4.7, z(height + 1.2))]), 0.22, PALE)
-        for v in np.linspace(-4.5, 4.5, 13):
-            beam(mesh, *frame.space([(1.2, v, z(height)), (1.2, v, z(height + 1.2))]), 0.16, PALE)
-    portal(mesh, frame, 1, 0, 6.8, 13, z(0), PALE, RED_DOOR)
-
-    # Nave and choir stand above the aisles.
-    lead = surface(CONCRETE, 0x7E8487)
-    block(mesh, frame.rectangle(13, 92, -aisle, aisle), ground, z(18), PALE, CHURCH, 6.2, 1, lid=lead)
-    block(mesh, frame.rectangle(10, 92, -nave, nave), z(18), z(38), PALE, CHURCH, 6.2, 1)
-    pitched(mesh, frame, 3, 92, nave + 0.5, z(38), z(50), SLATES, PALE)
-    block(mesh, frame.rectangle(63, 77, -26, 26), ground, z(38), PALE, CHURCH, 7, 1)
-    across = Frame(frame([(70, 0)])[0], frame.v)
-    pitched(mesh, across, -26, 26, 7.5, z(38), z(50), SLATES, PALE)
-    half = np.linspace(-np.pi / 2, np.pi / 2, 10)
-    round_end = lambda radius: frame(np.column_stack([92 + radius * np.cos(half), radius * np.sin(half)]))
-    block(mesh, round_end(aisle), ground, z(18), PALE, CHURCH, 6, 1, lid=lead)
-    block(mesh, round_end(nave), z(18), z(38), PALE, CHURCH, 2.8, 1)
-    rim = lift(round_end(nave + 0.5), z(38))
-    tip = np.broadcast_to(lift(frame([(92, 0)]), z(50)), rim[1:].shape)
-    mesh.add(np.stack([rim[:-1], rim[1:], tip], 1), SLATES)
-
-    buttresses(mesh, frame, [*np.arange(19.2, 62, 6.2), 83.2, 89.4], aisle, nave, ground, z(0), (21.5, 30), PALE)
 
 
 def tower_block(mesh: Mesh, terrain: Terrain, building: Building, block_: Block):
-    """Tour Bretagne: glass behind close vertical ribs, on a wide base. Its roof is a lookout behind a rail too high to jump over."""
-    ring = shapely.get_coordinates(shapely.simplify(building.footprint, 1.6).exterior)[:-1]
+    """Tour Bretagne: brown glass between dark ribs, pale stone on the corners. Its roof is a lookout behind a rail too high to jump over."""
+    ring = shapely.get_coordinates(shapely.minimum_rotated_rectangle(building.footprint).exterior)[:-1]
+    ring = ring if shapely.is_ccw(shapely.LinearRing(ring)) else ring[::-1]
     top = building.gutter
-    glass, rib = surface(CONCRETE, 0x9FA3A3), surface(CONCRETE, 0xB9B7AF)
+    glass, rib, pale = surface(CONCRETE, 0x5E5048), surface(CONCRETE, 0x3A3431), surface(CONCRETE, 0xCFC6AE)
+    brown, white = surface(CONCRETE, 0x5B4238), surface(CONCRETE, 0xD5D7D6)
     floors = round((top - building.floor) / 3.35)
-    block(mesh, ring, building.base, top, glass, OFFICE, 2.6, floors)
+    block(mesh, ring, building.base, top, glass, OFFICE, 1.8, floors, lid=surface(ROOFING, 0x55524E))
     for a, b in zip(ring, np.roll(ring, -1, axis=0)):
         length = np.linalg.norm(b - a)
         along = (b - a) / length
-        for at in np.linspace(0, length, max(2, round(length / 2.6) + 1)):
-            mesh.box(a + along * at + np.array([along[1], -along[0]]) * 0.15, along, 0.4, 0.7, building.base, top + 1.2, rib)
-    crown = np.array(shapely.get_coordinates(building.footprint.buffer(-3.5, join_style="mitre").simplify(1.5).exterior)[:-1])
+        out = np.array([along[1], -along[0]])
+        for at in (0.6, length - 0.6):
+            mesh.box(a + along * at, along, 2.4, 1.2, building.base, top + 0.6, pale)
+        for at in np.linspace(1.8, length - 1.8, round((length - 3.6) / 1.8) + 1)[1:-1]:
+            mesh.box(a + along * at + out * 0.1, along, 0.28, 0.5, building.base, top + 0.6, rib)
+        mesh.box((a + b) / 2 + out * 0.1, along, length, 0.5, top - 0.8, top + 0.8, rib)
+    crown = np.array(shapely.get_coordinates(shapely.Polygon(ring).buffer(-3.5, join_style="mitre").exterior)[:-1])
     crown = crown if shapely.is_ccw(shapely.LinearRing(crown)) else crown[::-1]
-    block(mesh, crown, top, top + 7, rib, lid=surface(SLABS, 0xA9A59B))
+    block(mesh, crown, top, top + 7, brown, lid=surface(SLABS, 0xA9A59B))
+    for a, b in zip(crown, np.roll(crown, -1, axis=0)):  # ribbed metal
+        along = (b - a) / np.linalg.norm(b - a)
+        for at in np.arange(0.6, np.linalg.norm(b - a), 1.2):
+            mesh.box(a + along * at + np.array([along[1], -along[0]]) * 0.05, along, 0.5, 0.24, top, top + 6.6, brown)
     edge = np.array(shapely.Polygon(crown).buffer(-0.2, join_style="mitre").exterior.coords)[::-1]
     ornament(railing)(mesh, lift(edge, top + 7), (0.45, 0.9, 1.4), surface(PLASTER, 0x4A4F52), 0.05, 1.6)
     edge = np.array(shapely.geometry.polygon.orient(shapely.Polygon(crown).buffer(-0.35, join_style="mitre")).exterior.coords)
     # Glass behind the bars, or they would serve as a ladder. Seen from outside only, so that it does not hide the city.
     mesh.quads(lift(edge[:-1], top + 7), lift(edge[1:], top + 7), lift(edge[1:], top + 9.2), lift(edge[:-1], top + 9.2), glass)
-    mast = np.array(building.footprint.centroid.coords[0])
-    lathe(mesh, mast, [(0.7, top + 7), (0.5, top + 18), (0.15, top + 30)], surface(PLASTER, 0xB04A3A), 8)
+    # The white water tank that stands above everything, with its aerials.
+    frame = Frame(shapely.Polygon(ring).centroid.coords[0], ring[1] - ring[0])
+    side = -1 if (frame([(0, -1)])[0] - frame.origin) @ (-0.6, 0.8) > 0 else 1  # away from the lookout
+    block(mesh, frame.rectangle(-2.6, 2.6, side * 1.8 - 1.9, side * 1.8 + 1.9), top + 7, top + 16, white)
+    for u, height in ((-1.8, 24), (0.4, 28), (1.9, 21)):
+        lathe(mesh, frame([(u, side * 1.8)])[0], [(0.14, top + 16), (0.12, top + height), (0.03, top + height + 2)], surface(PLASTER, 0xB9B4AC), 6)
 
 
 def theatre(mesh: Mesh, terrain: Terrain, building: Building, block_: Block):
-    """Theatre Graslin: eight Corinthian columns under eight muses, taking the front of the building."""
+    """Theatre Graslin: a bare wall behind eight Corinthian columns, eight muses on the attic, a flight of steps along the whole front."""
     frame = Frame((354894.7, 6689204.0), (-0.08, -0.997))
-    front = shapely.Polygon(frame.rectangle(0, 8, -14, 14))
+    front = shapely.Polygon(frame.rectangle(0, 8, -16.5, 16.5))
     body = max(polygons(shapely.difference(building.footprint, front)), key=lambda part: part.area)
-    base = float(terrain.height(frame([(5, 0)]))[0]) + 0.6
-    add_hip(mesh, replace(building, footprint=body, gutter=base + 13.6, rise=5, style=NOBLE, old=False, wall=STONE, roof=SLATES, storeys=3, fronts=True), block_)
-    portico(mesh, frame, 11.8, 4.7, base, 10.4, 8, STONE)
-    for v in np.linspace(-11, 11, 8):
-        statue(mesh, frame([(3.9, v)])[0], base + 12.6, 1.25, STONE)
-    block(mesh, frame.rectangle(-0.5, 1.2, -11.8, 11.8), base + 12.5, base + 15.2, STONE)
+    foot = float(terrain.height(frame([(9, 0)]))[0])
+    base, half, deep = foot + 1.6, 12.6, 4.4
+    crown = base + 13.3
+    add_hip(mesh, replace(building, footprint=body, gutter=crown - 0.3, rise=5, style=NOBLE, old=False, wall=STONE, roof=SLATES, storeys=3, fronts=True), block_)
+
+    face = Frame(frame([(1.05, -16.1)])[0], frame.v)  # along the wall, seen from the square
+    doors = [shapely.box(16.1 + v - 1.35, base, 16.1 + v + 1.35, base + 9.6) for v in np.linspace(-7.2, 7.2, 5)]
+    wall(mesh, face, shapely.box(0, foot - 1.5, 32.2, crown), doors, STONE, HOLE, 0.9)
+    for door in doors:
+        for z in (3.4, 6.6):
+            panel(mesh, face, shapely.box(door.bounds[0], base + z, door.bounds[2], base + z + 0.18), 0.8, STONE)
+    steps(mesh, frame, 9.2, deep + 0.5, 15.2, foot, base, foot - 1.5, STONE)
+    block(mesh, frame.rectangle(0, deep + 0.5, -15.2, 15.2), foot - 1.5, base, STONE)
+    for side in (-1, 1):  # a lamp on a plinth at both ends of the steps
+        block(mesh, frame.rectangle(deep, 9.2, side * 15.7 - 0.5, side * 15.7 + 0.5), foot - 1.5, base + 0.3, STONE)
+    leaves = ornament(lathe)
+    for v in np.linspace(-half, half, 8):
+        at = frame([(deep - 0.8, v)])[0]
+        column(mesh, at, base, base + 10.9, 0.56, STONE, 14, along=frame.u)
+        for low, wide in ((9.35, 0.62), (9.85, 0.7), (10.3, 0.84)):  # three rows of leaves
+            leaves(mesh, at, [(0.5, base + low - 0.1), (wide, base + low + 0.42), (0.5, base + low + 0.45)], STONE, 10)
+        statue(mesh, frame([(deep - 0.75, v)])[0], base + 15.4, 1.15, STONE, ahead=frame.u)
+        block(mesh, frame.rectangle(deep - 1.2, deep - 0.3, v - 0.45, v + 0.45), base + 13.3, base + 15.4, STONE)
+    for out, low, high in ((0, 10.9, 12.5), (0.3, 12.5, 12.8), (0.65, 12.8, 13.3)):
+        block(mesh, frame.rectangle(-0.3, deep + out, -half - 0.8 - out, half + 0.8 + out), base + low, base + high, STONE, under=True)
+        if out:  # the cornice goes on over both ends of the front
+            block(mesh, frame.rectangle(-0.3, 0.7 + out, -16.1 - out, 16.1 + out), base + low, base + high, STONE, under=True)
+    ornament(teeth)(mesh, frame, deep + 0.3, half + 1.1, base + 12.5, STONE)
+    block(mesh, frame.rectangle(-0.5, deep - 0.5, -half - 0.6, half + 0.6), base + 13.3, base + 14.9, STONE)
+    block(mesh, frame.rectangle(-0.5, deep - 1.3, -half, half), base + 14.9, base + 15.9, STONE)
+
+
+def teeth(mesh: Mesh, frame: Frame, u: float, half: float, top: float, cover: Surface, size=0.28):
+    """The row of small blocks under a cornice."""
+    for v in np.arange(-half + size, half, size * 2.2):
+        mesh.box(frame([(u, v)])[0], frame.v, size, size, top - size, top, cover)
 
 
 def courthouse(mesh: Mesh, terrain: Terrain, building: Building, block_: Block):
@@ -173,60 +122,76 @@ def courthouse(mesh: Mesh, terrain: Terrain, building: Building, block_: Block):
 
 
 def museum(mesh: Mesh, terrain: Terrain, building: Building, block_: Block):
-    """Musee d'arts: a white stone palace lit from above through glass roofs."""
-    pale = surface(ASHLAR, 0xD8CDB6)
-    glazed = surface(CONCRETE, 0xA4B9C0)
-    gutter = building.floor + 15.5
+    """Musee d'arts: statues in the bays of a palace front, set back between two pavilions, under glass roofs."""
+    pale, glazed, pane = surface(ASHLAR, 0xD8CDB6), surface(CONCRETE, 0xA4B9C0), surface(CONCRETE, 0x2F3A40)
+    middle = Frame((356070.95, 6689798.25), (0.4505, -0.8928))  # from the middle of the recess towards the street
+    foot = float(terrain.height(middle([(7, 0)]))[0])
+    base = foot + 1.6
+    band, order, top = base + 6.4, base + 7.4, base + 13.6
+    gutter = top + 1.5
     add_hip(mesh, replace(building, gutter=gutter, rise=4.5, style=PALACE, old=False, wall=pale, roof=glazed, storeys=2, fronts=True), block_)
-    for ring in (building.footprint.exterior,):
-        points = shapely.get_coordinates(ring)
-        for a, b in zip(points[:-1], points[1:]):
-            length = np.linalg.norm(b - a)
-            if length > 4:
-                along = (b - a) / length
-                out = np.array([along[1], -along[0]])
-                mesh.box((a + b) / 2 + out * 0.3, along, length + 0.6, 0.7, gutter - 1.1, gutter + 0.5, pale)
-                for at in np.arange(3.6, length - 2, 7.2):
-                    mesh.box(a + along * at + out * 0.12, along, 0.9, 0.4, building.base, gutter - 1.1, pale)
-    frame = Frame((356065.2, 6689795.5), (0.456, -0.89))  # between both wings
-    portico(mesh, frame, 9.5, 3.4, float(terrain.height(frame([(4, 0)]))[0]) + 0.6, 11.5, 6, pale, rise=3.6)
+    points = shapely.get_coordinates(shapely.simplify(building.footprint, 0.3).exterior)
+    points = points if shapely.is_ccw(building.footprint.exterior) else points[::-1]
+    for a, b in zip(points[:-1], points[1:]):
+        length = np.linalg.norm(b - a)
+        out = np.array([(b - a)[1], -(b - a)[0]]) / max(length, 1e-9)
+        if length > 4 and out @ middle.u < 0.9 and ((a + b) / 2 - middle.origin) @ middle.u < 0:
+            along = (b - a) / length
+            mesh.box((a + b) / 2 + out * 0.3, along, length + 0.6, 0.7, gutter - 1.1, gutter + 0.5, pale)
+            for at in np.arange(3.6, length - 2, 7.2):
+                mesh.box(a + along * at + out * 0.12, along, 0.9, 0.4, building.base, gutter - 1.1, pale)
 
+    def front(a, b, below: list, above: list, pairs: list, niches: list):
+        """One stretch of the front: openings of both storeys, pairs of columns, statues; all placed in metres from a."""
+        a, b = np.array(a), np.array(b)
+        length = np.linalg.norm(b - a)
+        out = np.array([(b - a)[1], -(b - a)[0]]) / length
+        face = Frame(a + out * 0.75, b - a)
+        wall(mesh, face, shapely.box(0, foot - 1.5, length, band), below, pale, pane)
+        recesses = [arch(x, 1.25, order + 0.3, order + 3.6, 1.25) for x in niches]
+        wall(mesh, face, shapely.box(0, band, length, gutter), above, pale, pane)
+        for shape in recesses:
+            panel(mesh, face, shape, -0.03, surface(ASHLAR, 0xA99E88))
+        for hole in above + below:
+            for x in np.linspace(hole.bounds[0], hole.bounds[2], 4)[1:-1]:
+                panel(mesh, face, hole.intersection(shapely.box(x - 0.05, 0, x + 0.05, 99)), 0.5, pale)
+        courses = np.arange(base - 0.2, band - 0.5, 0.62)
+        for z in courses:
+            ornament(wall)(mesh, face, shapely.box(0, z, length, z + 0.52), [shapely.buffer(hole, 0.25, join_style="mitre") for hole in below], pale, None, -0.09)
+        for low, high, wide in ((band - 0.1, band + 0.35, 0.35), (order - 0.25, order, 0.22), (top, top + 0.9, 0.25), (top + 0.9, gutter + 0.1, 0.7)):
+            block(mesh, face.rectangle(-0.02, length + 0.02, -wide, 0.3), low, high, pale, under=True)
+        for x in pairs:
+            for shift in (-0.62, 0.62):
+                column(mesh, face([(x + shift, -0.42)])[0], order, top, 0.36, pale, 12, along=face.u)
+            block(mesh, face.rectangle(x - 1.25, x + 1.25, -0.95, 0.1), band + 0.35, order, pale)
+            block(mesh, face.rectangle(x - 1.25, x + 1.25, -0.95, 0.1), top, top + 0.9, pale, under=True)
+        for x in niches:
+            block(mesh, face.rectangle(x - 0.7, x + 0.7, -0.85, 0.1), band + 0.35, order + 0.35, pale)
+            statue(mesh, face([(x, -0.45)])[0], order + 0.35, 1.35, pale, ahead=out)
+        return face, length
 
-def basilica(mesh: Mesh, terrain: Terrain, building: Building, block_: Block):
-    """Saint-Nicolas: a tall neo-gothic nave behind a single tower, whose spire reaches 85 m."""
-    frame = Frame((355244.4, 6689384.2), (0, 1))
-    ground = float(terrain.height(frame.rectangle(0, 78, -16, 16)).min()) - 1
-    z = lambda height: ground + 1 + height
-    nave, aisle, lead = 5.2, 14.6, surface(CONCRETE, 0x7E8487)
-    block(mesh, frame.rectangle(4, 58, -aisle, aisle), ground, z(13.5), STONE, CHURCH, 6, 1, lid=lead)
-    block(mesh, frame.rectangle(4, 58, -nave, nave), z(13.5), z(26), STONE, CHURCH, 6, 1)
-    pitched(mesh, frame, 9, 58, nave + 0.4, z(26), z(33), SLATES, STONE)
-    block(mesh, frame.rectangle(34, 44.5, -16.4, 16.4), ground, z(26), STONE, CHURCH, 6, 1)
-    pitched(mesh, Frame(frame([(39.2, 0)])[0], frame.v), -16.4, 16.4, 5.6, z(26), z(33), SLATES, STONE)
-    half = np.linspace(-np.pi / 2, np.pi / 2, 9)
-    apse = lambda radius: frame(np.column_stack([58 + radius * np.cos(half), radius * np.sin(half)]))
-    block(mesh, apse(aisle), ground, z(13.5), STONE, CHURCH, 5.7, 1, lid=lead)
-    block(mesh, apse(nave), z(13.5), z(26), STONE, CHURCH, 2.1, 1)
-    rim = lift(apse(nave + 0.4), z(26))
-    mesh.add(np.stack([rim[:-1], rim[1:], np.broadcast_to(lift(frame([(58, 0)]), z(33)), rim[1:].shape)], 1), SLATES)
-    buttresses(mesh, frame, [10.5, 16.5, 22.5, 28.5, 50, 56], aisle, nave, ground, z(0), (15.5, 22))
-    lathe(mesh, frame([(39.2, 0)])[0], [(1.1, z(31)), (1.0, z(37)), (0.1, z(48))], SLATES, 8)
-
-    # The tower over the main door.
-    block(mesh, frame.rectangle(0, 10, -5, 5), ground, z(17), STONE)
-    block(mesh, frame.rectangle(0.2, 9.8, -4.8, 4.8), z(17), z(47), STONE, CHURCH, 4.8, 2)
-    for level in (16.6, 31.8, 46.6):
-        block(mesh, frame.rectangle(-0.35, 10.35, -5.35, 5.35), z(level), z(level + 0.7), STONE)
-    lathe(mesh, frame([(5, 0)])[0], [(4.7, z(47.3)), (4.5, z(51)), (0.12, z(84)), (0, z(85))], surface(ASHLAR, 0xB9AE97), 8, start=np.pi / 8)
-    for u in (0, 10):
-        for v in (-5, 5):
-            place = frame([(u, v)])[0]
-            for top, size in ((22, 2.4), (38, 1.9), (47, 1.5)):
-                mesh.box(place, frame.u, size, size, ground, z(top), STONE)
-            lathe(mesh, place, [(0.95, z(47)), (0.9, z(52)), (0.05, z(60))], STONE, 8)
-    portal(mesh, frame, 0, 0, 5.6, 11, z(0), STONE)
-    for v in (-10, 10):
-        portal(mesh, frame, 4, v, 3.6, 7, z(0), STONE)
+    west, inner_west, inner_east, east = (356046.2, 6689777.7), (356054.8, 6689790.1), (356087.1, 6689806.4), (356102.4, 6689805.0)
+    corner_west, corner_east = (356057.7, 6689783.3), (356091.2, 6689799.6)
+    length = float(np.hypot(*np.subtract(inner_east, inner_west)))
+    bays = length / 2 + np.linspace(-2, 2, 5) * 6.6
+    windows = [arch(x, 1.7 if i == 2 else 1.25, base if i == 2 else base + 1.3, base + (3.6 if i == 2 else 3.7), 1.7 if i == 2 else 1.25) for i, x in enumerate(bays)]
+    face, _ = front(inner_west, inner_east, windows, [], [*(bays[:-1] + 3.3), 1.3, length - 1.3], list(bays))
+    balustrade(mesh, face, 0, length, gutter + 0.1, gutter + 1.2, pale, 0.55)
+    for a, b in ((corner_west, inner_west), (inner_east, corner_east)):
+        run = float(np.hypot(*np.subtract(b, a)))
+        face, _ = front(a, b, [arch(run / 2, 1.2, base + 1.3, base + 3.7, 1.2)], [], [], [run / 2])
+        balustrade(mesh, face, 0, run, gutter + 0.1, gutter + 1.2, pale, 0.55)
+    for a, b in ((west, corner_west), (corner_east, east)):
+        run = float(np.hypot(*np.subtract(b, a)))
+        window = shapely.box(run / 2 - 1.1, order + 0.2, run / 2 + 1.1, order + 4.4)
+        face, _ = front(a, b, [arch(run / 2, 1.3, base + 1.0, base + 3.6, 1.3)], [window], [run / 2 - 2.6, run / 2 + 2.6], [])
+        gable = shapely.Polygon([(-0.4, gutter + 0.1), (run + 0.4, gutter + 0.1), (run / 2, gutter + 3.4)])
+        prism(mesh, face, gable, -0.3, 1.5, pale)
+        ornament(prism)(mesh, face, gable.difference(shapely.affinity.scale(gable, 0.8, 0.74, origin=(run / 2, gutter + 0.55))), -0.8, -0.3, pale)
+        block(mesh, face.rectangle(run / 2 - 1.8, run / 2 + 1.8, -1.3, 0), band + 0.05, band + 0.35, pale, under=True)
+        balustrade(mesh, face, run / 2 - 1.8, run / 2 + 1.8, band + 0.35, band + 1.35, pale, 0.45, -1.3)
+    steps(mesh, middle, 5.6, 2.6, 13.5, foot, base, foot - 1.5, pale)
+    block(mesh, middle.rectangle(0.3, 2.6, -13.5, 13.5), foot - 1.5, base, pale)
 
 
 def domed_church(mesh: Mesh, terrain: Terrain, building: Building, block_: Block):

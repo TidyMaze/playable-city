@@ -398,6 +398,22 @@ test('nobody walks into a building', { skip: full }, async () => {
   }
 });
 
+test('the steps of the theatre and of the museum can be climbed', { skip: full }, async (t) => {
+  const game = await Game.inCity(read);
+  for (const [name, from, to] of [
+    ['Theatre Graslin', [354892.8, 6689191], [354894.4, 6689201.5]],
+    ["Musee d'arts", [356074.8, 6689790.7], [356071.6, 6689797]],
+  ] as [string, number[], number[]][]) {
+    const heading = Math.atan2(from[0] - to[0], to[1] - from[1]);
+    const ground = await groundAt(game, from[0], from[1]);
+    game.goTo({ x: from[0] - 355500, y: ground, z: 6689500 - from[1], heading });
+    for (let i = 0; i < 5 / STEP; i++) game.step({ ...IDLE, forward: 1 }, heading);
+    const climbed = game.focus.y - WALKER_CENTER - ground;
+    t.diagnostic(`${name}: ${climbed.toFixed(2)} m up`);
+    assert.ok(climbed > 1.2 && climbed < 2.5, `${name}: ${climbed.toFixed(2)} m up`);
+  }
+});
+
 // Road altitudes are metres too high here, far from any bridge: the ground must not follow them.
 test('Place Maréchal-Foch is level', { skip }, async (t) => {
   const game = await Game.inCity(read);

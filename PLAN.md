@@ -315,6 +315,18 @@ Those five are roofs level with the ground uphill, not ways in. Around the landm
 
 Found on the way: the game froze near two tiles of the Erdre that hold nothing but water. Fixed.
 
+**Better landmarks, third pass** (28 December 2026), on the owner's request: five of the best known that still had their first, rough shape. They were compared with photos on Wikimedia Commons.
+
+| Landmark | What was wrong | Now |
+|---|---|---|
+| Cathedral | A front 32 m wide full of windows | 40 m, as surveyed: bare towers, one great window with its tracery, three carved porches with red doors, buttresses with statues, pinnacles |
+| Tour Bretagne | Pale glass | Brown glass between dark ribs, pale corners, brown metal crown, white water tank and aerials. The lookout has not moved |
+| Théâtre Graslin | House windows behind the columns | Bare wall with five tall openings, Corinthian capitals, attic with the eight muses, a flight of steps along the front |
+| Musée d'arts | A portico that does not exist | A front set back between two pavilions with pediments, statues in niches between pairs of columns, arched windows |
+| Saint-Nicolas | One plain tower | Darker tower with its blind arch and clock, belfry, lantern under the spire, turrets at both ends |
+
+Churches now have their own module, `churches.py`. A test climbs the steps of the theatre and of the museum. The city now weighs 238.2 MB. Heights that no source gives (openings, storeys) are read off photos, so they are estimates; carvings are only suggested.
+
 ## Sources
 
 - [BD TOPO](https://www.data.gouv.fr/datasets/bd-topo-r) and [LiDAR HD terrain model](https://www.data.gouv.fr/datasets/mnt-lidar-hd), IGN
