@@ -1,0 +1,71 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
+    <meta name="mobile-web-app-capable" content="yes" />
+    <meta name="apple-mobile-web-app-capable" content="yes" />
+    <meta name="theme-color" content="#0d131c" />
+    <title>Playable City: Nantes</title>
+    <link rel="icon" href="data:," />
+    <style>html,body{background:#b9c9d6;height:100%;margin:0;overflow:hidden}body{color:#fff;font:16px/1.5 system-ui,sans-serif}canvas{display:block}[hidden]{display:none!important}.hud{text-shadow:0 1px 3px #000a;pointer-events:none;position:fixed}#speed{font-variant-numeric:tabular-nums;font-size:44px;font-weight:600;bottom:20px;right:28px}#controls{white-space:pre-line;transition:opacity 1s;bottom:20px;left:24px}#prompt{text-align:center;font-size:20px;bottom:20%;left:0;right:0}#street{font-size:20px;top:16px;left:24px}#time{background:#10161fd9;border-radius:10px;align-items:center;gap:14px;padding:10px 16px;display:flex;position:fixed;top:54px;left:24px}#pause{width:88px;color:inherit;cursor:pointer;background:#ffffff2e;border:0;border-radius:6px;padding:6px 0;font:600 15px/1.4 system-ui,sans-serif}#pause:hover{background:#ffffff47}#hour{appearance:none;cursor:pointer;background:linear-gradient(90deg,#2a3560 24%,#f0935a 29%,#9fcdf0 35% 73%,#f0935a 79%,#2a3560 84%);border-radius:6px;flex:1;width:320px;min-width:0;height:12px;margin:10px 0}#hour::-webkit-slider-thumb{appearance:none;background:#ffb21f;border:0;border-radius:50%;width:26px;height:26px}#hour::-moz-range-thumb{background:#ffb21f;border:0;border-radius:50%;width:26px;height:26px}#sights{box-sizing:border-box;background:#10161ff2;border-radius:12px;width:min(860px,100vw - 32px);height:fit-content;max-height:calc(100vh - 32px);margin:auto;padding:18px 22px 22px;position:fixed;inset:0;overflow-y:auto}#sights h2{margin:0 0 12px;font-size:24px;line-height:38px}#sights button{min-height:44px;color:inherit;text-align:left;cursor:pointer;background:#ffffff1f;border:0;border-radius:6px;padding:6px 14px;font:600 15px/1.25 system-ui,sans-serif}#sights button:hover,#sights button:focus-visible{color:#241800;background:#ffb21f}#sights #leave{float:right;text-align:center;min-width:44px}#list{grid-template-columns:repeat(auto-fill,minmax(180px,1fr));gap:8px;display:grid}#fps{font-variant-numeric:tabular-nums;top:16px;right:28px}#goal{text-align:center;font-variant-numeric:tabular-nums;top:14px;left:0;right:0}#goal b{font-size:24px;line-height:1.3;display:block}.marker{white-space:nowrap;font-variant-numeric:tabular-nums;text-shadow:none;border-radius:6px;padding:3px 12px;font-weight:600;top:0;left:0}#goal-marker{color:#241800;background:#ffb21f}#car-marker{background:#10161fcc;font-size:14px}#card{box-sizing:border-box;text-align:center;width:min(560px,90vw);text-shadow:none;background:#10161f;border-radius:12px;padding:20px 28px;transition:opacity .4s,transform .4s;top:22%;left:50%;transform:translate(-50%)}#card.away{opacity:0;transform:translate(-50%,-16px)}#card h2{margin:0;font-size:30px;line-height:1.25}#card strong{color:#ffc24d;font-variant-numeric:tabular-nums;margin:6px 0;font-size:22px;display:block}#card p{margin:0}#menu{background:linear-gradient(90deg,#0d131ce6,#0d131c99 38%,#0d131c00 75%);flex-direction:column;justify-content:center;align-items:flex-start;padding:0 8vw;display:flex;position:fixed;inset:0}#menu h1{letter-spacing:-.03em;margin:0;font-size:clamp(64px,11vw,150px);line-height:1}#menu p{max-width:27em;margin:18px 0 0;font-size:20px}#menu table{border-spacing:0 4px;margin:26px 0 30px}#menu td{padding-right:28px}#menu td:first-child{font-weight:600}#menu button{font:inherit;color:inherit;cursor:pointer;border:0}#play{background:#ffb21f;border-radius:10px;padding:14px 44px;color:#241800!important;font-size:22px!important;font-weight:700!important}#play:hover,#play:focus-visible{background:#ffc552}#play:disabled{cursor:default;background:#ffffff2e;color:#fff!important}#restart{background:0 0;margin-top:14px;padding:6px 0;text-decoration:underline}#menu small{opacity:.8;position:absolute;bottom:20px}.fingers{display:none}@media (pointer:coarse){html,body{touch-action:none;overscroll-behavior:none;-webkit-user-select:none;user-select:none;-webkit-touch-callout:none;-webkit-tap-highlight-color:transparent}body{--left:max(16px, env(safe-area-inset-left));--right:max(16px, env(safe-area-inset-right));--top:max(12px, env(safe-area-inset-top));--bottom:max(20px, env(safe-area-inset-bottom))}.keys{display:none}.fingers{display:table}#goal{left:var(--left);right:140px;top:var(--top);text-align:left;font-size:14px}#goal b{font-size:18px}#street{left:var(--left);right:140px;top:calc(var(--top) + 50px);font-size:14px}#fps{top:calc(var(--top) + 104px);right:var(--right);font-size:12px}#sights{touch-action:pan-y}#time{left:var(--left);right:140px;top:calc(var(--top) + 80px);box-sizing:border-box;max-width:420px;padding:6px 14px 6px 8px}#speed{left:0;right:0;bottom:var(--bottom);text-align:center;font-size:30px;line-height:1}#controls{bottom:auto;left:16px;right:16px;top:calc(var(--top) + 108px);text-align:center;font-size:15px}#prompt{font-size:17px;bottom:30%}.marker{padding:2px 10px;font-size:14px}#car-marker{font-size:13px}#card{top:calc(var(--top) + 84px);width:min(440px,88vw);padding:12px 20px;font-size:14px}#card h2{font-size:21px}#card strong{margin:2px 0;font-size:17px}#pad{position:fixed;inset:0}#stick{left:calc(var(--left) + 74px);bottom:calc(var(--bottom) + 74px);pointer-events:none;background:#10161f40;border:2px solid #ffffff80;border-radius:50%;width:112px;height:112px;margin:0 0 -58px -58px;position:fixed}#stick i{background:#ffffffa6;border-radius:50%;width:52px;height:52px;position:absolute;top:30px;left:30px}#stick.sprint{border-color:#ffb21f}#stick.sprint i{background:#ffb21f}#touch button{right:var(--right);box-sizing:border-box;color:#fff;background:#10161f73;border:2px solid #ffffff80;border-radius:50%;width:80px;height:80px;padding:4px;font:600 14px/1.15 system-ui,sans-serif;position:fixed}#touch button:first-letter{text-transform:uppercase}#touch button:active{background:#ffffff59}#touch #jump{bottom:var(--bottom)}#touch #act{bottom:calc(var(--bottom) + 94px);color:#241800;background:#ffb21f;border-color:#ffb21f}#touch .small{top:var(--top);width:46px;height:46px;padding:0}#touch #clock{right:calc(var(--right) + 56px);font-variant-numeric:tabular-nums;font-size:13px}#touch #view,#touch #go{top:calc(var(--top) + 56px)}#touch #go{right:calc(var(--right) + 56px)}#touch #mute{font-size:22px}#touch #mute.off{color:#ffffff80;text-decoration:line-through;text-decoration-thickness:2px}#menu{padding:16px max(24px, env(safe-area-inset-right)) 16px max(24px, env(safe-area-inset-left));touch-action:pan-y;background:linear-gradient(90deg,#0d131ce6,#0d131cb3 50%,#0d131c33);justify-content:safe center;overflow-y:auto}#menu h1{font-size:clamp(56px,13vmin,110px)}#menu p{margin-top:10px;font-size:17px}#menu table{margin:14px 0 18px;font-size:15px}#menu td{vertical-align:top;padding-right:18px}#restart{margin-top:6px;padding:10px 0}#menu small{margin-top:14px;position:static}}@media (pointer:coarse) and (height<=400px){#menu h1{font-size:46px}#menu p{max-width:none;font-size:15px}#menu table{margin:10px 0 14px}}@media (pointer:coarse) and (orientation:portrait){#list{grid-template-columns:1fr 1fr}#speed{left:calc(var(--left) + 132px);right:calc(var(--right) + 80px)}}</style>
+    <script type="module" crossorigin src="./assets/index-CjKmUkwP.js"></script>
+  </head>
+  <body>
+    <div id="playing" hidden>
+      <div id="speed" class="hud"></div>
+      <div id="controls" class="hud"></div>
+      <div id="prompt" class="hud"></div>
+      <div id="street" class="hud"></div>
+      <div id="fps" class="hud"></div>
+      <div id="goal" class="hud"></div>
+      <div id="car-marker" class="hud marker" hidden></div>
+      <div id="goal-marker" class="hud marker" hidden></div>
+      <div id="card" class="hud away"></div>
+      <div id="touch" hidden>
+        <div id="pad"></div>
+        <div id="stick"><i></i></div>
+        <button id="jump" data-key="Space"></button>
+        <button id="act" data-key="KeyE" hidden></button>
+        <button id="clock" class="small" data-key="KeyH" aria-label="Time of day"></button>
+        <button id="view" class="small" data-key="KeyV" aria-label="The view from above">view</button>
+        <button id="go" class="small" data-key="KeyG" aria-label="Go to a place">go to</button>
+        <button id="mute" class="small" data-key="KeyM" aria-label="Sound on or off">♪</button>
+      </div>
+      <div id="time" hidden>
+        <button id="pause"></button>
+        <input id="hour" type="range" min="0" max="23.95" step="0.05" aria-label="Time of day" />
+      </div>
+      <div id="sights" hidden>
+        <button id="leave" aria-label="Close">✕</button>
+        <h2>Go to</h2>
+        <div id="list"></div>
+      </div>
+    </div>
+    <div id="menu">
+      <h1>Nantes</h1>
+      <p>Follow the golden light from place to place. On foot or by car, any way you like.</p>
+      <table class="fingers">
+        <tr><td>Move</td><td>Left thumb, push further to run</td></tr>
+        <tr><td>Look</td><td>Right thumb</td></tr>
+        <tr><td>Get in or out of the car, or call it</td><td>Yellow button</td></tr>
+        <tr><td>Straight to a place</td><td>“Go to”</td></tr>
+        <tr><td>View from the Tour Bretagne, and back</td><td>“View”, then the yellow button</td></tr>
+        <tr><td>Time of day</td><td>The clock</td></tr>
+      </table>
+      <table class="keys">
+        <tr><td>Move</td><td>WASD, ZQSD or arrows</td></tr>
+        <tr><td>Look</td><td>Mouse</td></tr>
+        <tr><td>Get in or out of the car</td><td>E</td></tr>
+        <tr><td>Call the car, or put it upright</td><td>R</td></tr>
+        <tr><td>Straight to a place</td><td>G</td></tr>
+        <tr><td>View from the Tour Bretagne, and back</td><td>V</td></tr>
+        <tr><td>Time of day</td><td>H, or T for one hour later</td></tr>
+        <tr><td>Sound on or off</td><td>M</td></tr>
+      </table>
+      <button id="play" disabled>Loading the city…</button>
+      <button id="restart" hidden>Start over</button>
+      <small>City data: IGN, Nantes Métropole</small>
+    </div>
+  </body>
+</html>
